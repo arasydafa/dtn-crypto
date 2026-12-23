@@ -92,6 +92,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Path to custom JSON configuration file",
     )
     parser.add_argument(
+        "--cpabe-backend",
+        type=str,
+        choices=["simulated", "bsw07"],
+        default="simulated",
+        help=(
+            "CP-ABE implementation: 'simulated' is a fast stand-in that is NOT secure; "
+            "'bsw07' is real pairing-based CP-ABE (needs 'pip install dtn-crypto[abe]'; "
+            "about 0.5 s per decryption, so use small runs)"
+        ),
+    )
+    parser.add_argument(
         "--contact-plan",
         type=str,
         default=None,
@@ -247,6 +258,7 @@ def run_single(args: argparse.Namespace) -> SimulationMetrics:
         enable_pcap=args.pcap,
         live_udp=args.live_udp,
         custom_payload=custom_payload,
+        cpabe_backend=args.cpabe_backend,
     )
 
     return engine.run()
@@ -281,6 +293,7 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
             config=config,
             output_path=args.output,
             custom_payload=custom_payload,
+            cpabe_backend=args.cpabe_backend,
         )
 
         metrics = engine.run()
@@ -317,6 +330,7 @@ def run_batch_mode(args: argparse.Namespace) -> None:
         message_rate=args.message_rate,
         config=config,
         progress=progress,
+        cpabe_backend=args.cpabe_backend,
     )
     print(file=sys.stderr)
     print(format_batch_table(summarize_batch(results), len(seeds)))

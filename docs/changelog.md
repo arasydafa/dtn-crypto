@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **Real CP-ABE backend** (`bsw07`): Bethencourt-Sahai-Waters on BN128 via the optional `abe` extra, selectable with `get_cpabe_service("bsw07")`, `--cpabe-backend` and the API's `cpabe_backend` field; cryptographically enforced and collusion-resistant (research-grade, slow). The default backend remains the fast, non-secure stand-in
 - Contact plans (`--contact-plan`, per-contact `bandwidth_bps`/`delay_s`) and a scenario-level `propagation_delay_s` (20 s in `deepspace`)
 - BPv7 bundle fragmentation in PCAP captures for payloads over 60 kB
 - `--runs N` batch mode: repeat over consecutive seeds and report mean ± 95% CI per router (paired seeds), with per-run and summary CSV export

@@ -18,11 +18,12 @@ import time
 
 from dtn_crypto.bundle import BundleBuilder, BundleIntegrityError
 from dtn_crypto.cpabe import (
+    CPABEBackend,
     CPABEDecryptionError,
     CPABEMasterKey,
     CPABEPublicParams,
-    CPABEService,
     Policy,
+    get_cpabe_service,
 )
 from dtn_crypto.utils import generate_rsa_keypair
 from simulator.models import Node, SimBundle
@@ -55,13 +56,15 @@ class CryptoLayer:
     def __init__(
         self,
         attribute_assignments: dict[str, list[str]] | None = None,
+        cpabe_backend: str = "simulated",
     ) -> None:
         """Initialize the crypto layer.
 
         Args:
             attribute_assignments: Optional per-node attribute overrides.
+            cpabe_backend: ``"simulated"`` (fast, not secure) or ``"bsw07"`` (real CP-ABE).
         """
-        self._cpabe_service = CPABEService()
+        self._cpabe_service = get_cpabe_service(cpabe_backend)
         self._master_key: CPABEMasterKey
         self._public_params: CPABEPublicParams
         self._master_key, self._public_params = self._cpabe_service.setup(key_id="dtn-sim")
@@ -236,7 +239,7 @@ class CryptoLayer:
         return plaintext
 
     @property
-    def cpabe_service(self) -> CPABEService:
+    def cpabe_service(self) -> CPABEBackend:
         """Access the CP-ABE service."""
         return self._cpabe_service
 

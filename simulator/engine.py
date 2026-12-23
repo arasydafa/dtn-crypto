@@ -107,6 +107,7 @@ class SimulationEngine:
         custom_payload: bytes | None = None,
         verbose: bool = True,
         cancel_event: threading.Event | None = None,
+        cpabe_backend: str = "simulated",
     ) -> None:
         """Initialize the simulation engine.
 
@@ -128,6 +129,8 @@ class SimulationEngine:
             verbose: If False, suppress console progress output.
             cancel_event: Optional event; when set, the run aborts with
                 SimulationCancelledError at the next event boundary.
+            cpabe_backend: ``"simulated"`` (fast stand-in, not secure) or
+                ``"bsw07"`` (real CP-ABE; slow).
         """
         self.router = router
         self.seed = seed
@@ -139,6 +142,7 @@ class SimulationEngine:
         self._custom_payload = custom_payload
         self._verbose = verbose
         self._cancel_event = cancel_event
+        self._cpabe_backend = cpabe_backend
         self._bundle_seq = 0
 
         # Load scenario config
@@ -217,7 +221,9 @@ class SimulationEngine:
 
         attr_assignments = assign_node_attributes(self.num_nodes, scenario_attrs, self.seed)
 
-        self._crypto = CryptoLayer(attribute_assignments=attr_assignments)
+        self._crypto = CryptoLayer(
+            attribute_assignments=attr_assignments, cpabe_backend=self._cpabe_backend
+        )
 
         for i in range(self.num_nodes):
             self._check_cancelled()
