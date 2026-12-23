@@ -50,6 +50,18 @@ export interface SimulationConfig {
     /** When true, generates a Wireshark-readable BPv7 PCAP file at `results/bundles.pcap`. */
     enable_pcap: boolean;
 
+    /**
+     * CP-ABE implementation. `"simulated"` (default) is a fast stand-in that is NOT secure;
+     * `"bsw07"` is real pairing-based CP-ABE (slow: the server limits it to small runs).
+     */
+    cpabe_backend?: "simulated" | "bsw07";
+
+    /** Compromise some nodes with this attack; omit or `null` for an honest network. */
+    attack?: "blackhole" | "tamper" | "forge" | "insider" | null;
+
+    /** Fraction of nodes compromised when `attack` is set (0-0.5). */
+    attacker_fraction?: number;
+
     /** Custom payload text. When set, all generated bundles use this as their payload instead of random data. */
     payload_text?: string | null;
 
@@ -102,6 +114,9 @@ export interface MetricsResponse {
 
     /** Number of bundles that failed SHA-256 integrity verification at the destination. */
     integrity_failures: number;
+
+    /** Attack activity and detection counters (empty for honest runs). */
+    attacks?: Record<string, number>;
 
     /** Average transmission time in milliseconds per hop, based on link bandwidth. */
     avg_transmission_time_ms: number;

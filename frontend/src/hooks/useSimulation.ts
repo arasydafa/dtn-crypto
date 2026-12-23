@@ -58,6 +58,9 @@ const defaultConfig: SimulationConfig = {
   message_rate: 1.0,
   enable_pcap: false,
   payload_text: null,
+  cpabe_backend: "simulated",
+  attack: null,
+  attacker_fraction: 0.2,
 };
 
 /** Empty metrics object returned before any simulation has run. */

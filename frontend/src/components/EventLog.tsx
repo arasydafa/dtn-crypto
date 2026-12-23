@@ -18,6 +18,11 @@ const typeMeta: Record<string, { label: string; level: LogLevel; icon: ReactElem
     BUNDLE_EXPIRE: { label: "EXPIRE", level: "warn", icon: <Clock size={12} aria-hidden /> },
     BUNDLE_DROPPED: { label: "DROP", level: "error", icon: <Trash2 size={12} aria-hidden /> },
     INTEGRITY_FAIL: { label: "INTEGRITY", level: "error", icon: <ShieldAlert size={12} aria-hidden /> },
+    DECRYPT_FAIL: { label: "DENIED", level: "warn", icon: <ShieldAlert size={12} aria-hidden /> },
+    ATTACK_BLACKHOLE: { label: "BLACKHOLE", level: "error", icon: <ShieldAlert size={12} aria-hidden /> },
+    ATTACK_TAMPER: { label: "TAMPER", level: "error", icon: <ShieldAlert size={12} aria-hidden /> },
+    ATTACK_FORGE: { label: "FORGE", level: "error", icon: <ShieldAlert size={12} aria-hidden /> },
+    ATTACK_BREACH: { label: "BREACH", level: "error", icon: <ShieldAlert size={12} aria-hidden /> },
 };
 
 function getEventDetail(evt: SimulationEvent): string {
@@ -37,7 +42,17 @@ function getEventDetail(evt: SimulationEvent): string {
         case "BUNDLE_DROPPED":
             return `Bundle ${evt.bundle_id.slice(0, 8)} dropped (buffer full or hop limit)`;
         case "INTEGRITY_FAIL":
-            return `Bundle ${evt.bundle_id.slice(0, 8)} FAILED integrity check`;
+            return `Bundle ${evt.bundle_id.slice(0, 8)} REJECTED at ${evt.node_to}: ${String(evt.event_data?.reason ?? "integrity check failed").replace(/_/g, " ")}`;
+        case "DECRYPT_FAIL":
+            return `Bundle ${evt.bundle_id.slice(0, 8)} not readable by ${evt.node_to} (CP-ABE policy)`;
+        case "ATTACK_BLACKHOLE":
+            return `${evt.node_to} silently dropped relayed bundle ${evt.bundle_id.slice(0, 8)}`;
+        case "ATTACK_TAMPER":
+            return `${evt.node_from} tampered with bundle ${evt.bundle_id.slice(0, 8)} (${String(evt.event_data?.how ?? "?")})`;
+        case "ATTACK_FORGE":
+            return `${evt.node_from} injected bundle ${evt.bundle_id.slice(0, 8)} claiming source ${String(evt.event_data?.claimed_source ?? "?")}`;
+        case "ATTACK_BREACH":
+            return `${evt.node_to} read policy-denied bundle ${evt.bundle_id.slice(0, 8)} (CP-ABE backend: ${String(evt.event_data?.cpabe_backend ?? "?")})`;
         default:
             return JSON.stringify(evt.event_data);
     }
