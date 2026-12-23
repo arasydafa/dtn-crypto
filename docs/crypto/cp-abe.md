@@ -1,5 +1,16 @@
 # CP-ABE Access Control
 
+> **⚠️ Simulation-only — not a secure CP-ABE implementation.**
+> The CP-ABE layer is a *functional stand-in* that reproduces the interface and
+> access-control *behaviour* of CP-ABE for simulation and teaching. It is **not**
+> pairing-based ABE and provides **no cryptographic enforcement of policies**:
+> the policy key is derived from public parameters, and the user key's attribute
+> list is checked by ordinary code. Anyone holding the public parameters and a
+> ciphertext can decrypt it, and a user can edit their own attribute list.
+> Do not use it to protect real data. For real deployments, replace
+> `CPABEService` with a pairing-based scheme (e.g. Bethencourt-Sahai-Waters
+> via charm-crypto). The RSA-OAEP + AES-256-GCM layer is standard cryptography.
+
 ## Overview
 
 Ciphertext-Policy Attribute-Based Encryption (CP-ABE) enables fine-grained access control over encrypted data. Access policies are embedded in the ciphertext, and users can only decrypt if their attributes satisfy the policy.

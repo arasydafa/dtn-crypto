@@ -13,6 +13,15 @@
 
 """Ciphertext-Policy Attribute-Based Encryption (CP-ABE) module.
 
+.. warning::
+    SIMULATION ONLY — NOT SECURE. This is a functional stand-in for CP-ABE,
+    not a pairing-based implementation. Policies are NOT cryptographically
+    enforced: the policy key is derived from public parameters, so anyone
+    holding the public parameters and a ciphertext can decrypt it, and a user
+    can edit the attribute list on their own key. Do not use it to protect
+    real data. Replace ``CPABEService`` with a real ABE scheme (e.g.
+    charm-crypto's Bethencourt-Sahai-Waters) for any real-world use.
+
 This module provides a CP-ABE implementation for policy-based encryption.
 When charm-crypto is not available, it uses a PolicyAttributeMatcher stub
 that implements identical interface semantics with attribute-based access
@@ -366,6 +375,9 @@ class CPABEService:
 
     Provides the full CP-ABE lifecycle: system setup, user key generation,
     encryption under a policy, and decryption with attribute-based keys.
+
+    SIMULATION ONLY — NOT SECURE (see the module docstring): policy
+    enforcement here is a plain attribute check, not cryptography.
 
     This implementation uses HMAC-based key derivation to simulate the
     algebraic structure of real CP-ABE. The interface matches charm-crypto's

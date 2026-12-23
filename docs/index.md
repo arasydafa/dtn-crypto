@@ -13,7 +13,7 @@ DTN Crypto provides layered cryptographic protection for DTN bundle payloads, co
 ### Cryptography
 
 - **Hybrid RSA-AES encryption** — RSA-OAEP key wrapping + AES-256-GCM bulk encryption
-- **CP-ABE policy-based access control** — Boolean attribute policies (AND/OR/nested)
+- **CP-ABE policy-based access control** — Boolean attribute policies (AND/OR/nested); a simulation-only stand-in, not secure ABE (see [CP-ABE](crypto/cp-abe.md))
 - **SHA-256 integrity** — End-to-end bundle payload verification
 
 ### Simulator
