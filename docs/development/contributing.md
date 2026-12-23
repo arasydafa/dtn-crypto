@@ -144,4 +144,4 @@ Include:
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+This project is proprietary (all rights reserved). Please open an issue to discuss before contributing; by submitting a contribution you agree that the copyright holder may use it under the terms in [LICENSE](../../LICENSE) and assign it to the project.

@@ -594,7 +594,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines on:
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+Copyright (c) 2024-2026 Arasy Dafa Sulistya Kurniawan. **All rights reserved.** This is proprietary software originating from academic (D4) research; no permission is granted to use, copy, modify or distribute it without the copyright holder's written consent. See [LICENSE](LICENSE) for details.
 
 ---
 
@@ -608,7 +608,7 @@ If you use dtn-crypto in academic research, please cite:
   author    = {Arasy Dafa Sulistya Kurniawan},
   year      = {2026},
   url       = {https://github.com/arasydafa/dtn-crypto},
-  license   = {MIT},
+  note      = {All rights reserved},
   keywords  = {DTN, cryptography, RSA, AES, CP-ABE, delay-tolerant networks, bundle protocol},
   abstract  = {A Python library providing layered cryptographic protection for
                DTN bundle payloads using hybrid RSA-AES encryption for

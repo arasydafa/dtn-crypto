@@ -90,7 +90,7 @@ dtn-crypto/
 ├── README.md                # Project documentation
 ├── WIKI.md                  # Technical wiki
 ├── CONTRIBUTING.md          # Contributing guidelines
-├── LICENSE                  # MIT License
+├── LICENSE                  # Proprietary license (all rights reserved)
 ├── run_simulation.py        # CLI entry point
 └── .github/
     └── workflows/
