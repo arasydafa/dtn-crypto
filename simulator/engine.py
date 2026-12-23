@@ -17,6 +17,7 @@ optional PCAP bundle protocol capture, and real-time event streaming.
 from __future__ import annotations
 
 import heapq
+import json
 import logging
 import os
 import random
@@ -37,6 +38,7 @@ from simulator.scenarios import (
     assign_node_attributes,
     generate_contact_schedule,
     get_scenario_config,
+    parse_contact_plan,
 )
 
 logger = logging.getLogger(__name__)
@@ -171,6 +173,13 @@ class SimulationEngine:
         if self._verbose:
             print(*args, **kwargs)
 
+    @staticmethod
+    def _wire_payload(bundle: SimBundle) -> bytes:
+        """Bytes a bundle occupies on the wire: ciphertext when encrypted."""
+        if bundle.encrypted_payload is not None:
+            return json.dumps(bundle.encrypted_payload, sort_keys=True).encode("utf-8")
+        return bundle.payload
+
     def _check_cancelled(self) -> None:
         """Abort the run if the cancel event has been set."""
         if self._cancel_event is not None and self._cancel_event.is_set():
@@ -237,16 +246,20 @@ class SimulationEngine:
             self._log_progress(f"PCAP capture enabled -> {pcap_path}")
 
     def _schedule_contacts(self) -> None:
-        """Generate and schedule all contact events."""
-        contacts = generate_contact_schedule(
-            num_nodes=self.num_nodes,
-            duration=self.duration,
-            contact_probability=self._params.get("contact_probability", 0.15),
-            min_contact_duration=self._params.get("min_contact_duration", 20),
-            max_contact_duration=self._params.get("max_contact_duration", 120),
-            contact_interval_mean=self._params.get("contact_interval_mean", 200),
-            seed=self.seed,
-        )
+        """Generate (or load from a contact plan) and schedule all contact events."""
+        plan = self._config.get("contact_plan")
+        if plan is not None:
+            contacts = parse_contact_plan(plan, self.num_nodes, self.duration)
+        else:
+            contacts = generate_contact_schedule(
+                num_nodes=self.num_nodes,
+                duration=self.duration,
+                contact_probability=self._params.get("contact_probability", 0.15),
+                min_contact_duration=self._params.get("min_contact_duration", 20),
+                max_contact_duration=self._params.get("max_contact_duration", 120),
+                contact_interval_mean=self._params.get("contact_interval_mean", 200),
+                seed=self.seed,
+            )
 
         for contact in contacts:
             heapq.heappush(
@@ -258,6 +271,8 @@ class SimulationEngine:
                         "node_a": contact.node_a,
                         "node_b": contact.node_b,
                         "duration": contact.duration,
+                        "bandwidth_bps": contact.bandwidth_bps,
+                        "delay_s": contact.delay_s,
                     },
                 ),
             )
@@ -334,11 +349,19 @@ class SimulationEngine:
         # Run routing algorithm
         transfers = self.router.on_contact(node_a, node_b, self.current_time)
 
-        # Each direction of a contact can carry bandwidth * duration bytes.
-        bandwidth_bps = self._params.get("link_bandwidth_bps", 100_000)
-        contact_duration = event.data.get("duration", 0)
-        capacity = bandwidth_bps * contact_duration / 8 if bandwidth_bps > 0 else float("inf")
-        remaining: dict[str, float] = {}
+        # Link parameters: per-contact values (contact plans) override the scenario's.
+        bandwidth_bps = event.data.get("bandwidth_bps")
+        if bandwidth_bps is None:
+            bandwidth_bps = self._params.get("link_bandwidth_bps", 100_000)
+        delay_s = event.data.get("delay_s")
+        if delay_s is None:
+            delay_s = self._params.get("propagation_delay_s", 0.0)
+        contact_end = self.current_time + event.data.get("duration", 0)
+
+        # Each direction is a serial link: bundles are sent back to back, and a
+        # bundle must be fully transmitted before the contact ends. It then
+        # needs ``delay_s`` more to propagate before the receiver has it.
+        sending_until: dict[str, float] = {}
 
         for from_id, to_id, bundle in transfers:
             receiver = self.nodes.get(to_id)
@@ -346,71 +369,102 @@ class SimulationEngine:
             if receiver is None or sender is None:
                 continue
 
-            accepted = False
-            if not bundle.is_hop_limited():
-                budget = remaining.setdefault(from_id, capacity)
-                size = bundle.payload_size_bytes
-                if size <= budget and receiver.add_bundle(bundle):
-                    remaining[from_id] = budget - size
-                    accepted = True
-            self.router.on_transfer_result(sender, receiver, bundle, accepted)
+            tx_s = bundle.payload_size_bytes * 8 / bandwidth_bps if bandwidth_bps > 0 else 0.0
+            tx_start = sending_until.get(from_id, self.current_time)
+            tx_end = tx_start + tx_s
+            if bundle.is_hop_limited() or tx_end > contact_end + 1e-9:
+                self.router.on_transfer_result(sender, receiver, bundle, False)
+                continue
 
-            if accepted:
-                self._metrics.record_transfer()
+            sending_until[from_id] = tx_end
+            heapq.heappush(
+                self._event_queue,
+                SimEvent(
+                    time=tx_end + delay_s,
+                    event_type=EventType.BUNDLE_ARRIVE,
+                    data={
+                        "from": from_id,
+                        "to": to_id,
+                        "bundle": bundle,
+                        "tx_ms": tx_s * 1000,
+                        "delay_s": delay_s,
+                    },
+                ),
+            )
 
-                # Compute simulated transmission time
-                bandwidth_bps = self._params.get("link_bandwidth_bps", 100_000)
-                if bandwidth_bps > 0 and bundle.payload_size_bytes > 0:
-                    tx_ms = (bundle.payload_size_bytes * 8 / bandwidth_bps) * 1000
-                else:
-                    tx_ms = 0.0
-                bundle.transmission_time_ms += tx_ms
+    def _handle_bundle_arrive(self, event: SimEvent) -> None:
+        """Handle a BUNDLE_ARRIVE event: a transmitted copy reaches its receiver."""
+        from_id = event.data["from"]
+        to_id = event.data["to"]
+        bundle: SimBundle = event.data["bundle"]
+        tx_ms: float = event.data["tx_ms"]
+        sender = self.nodes[from_id]
+        receiver = self.nodes[to_id]
 
-                # Track hop history (detach list to avoid shallow-copy mutation)
-                bundle.hop_history = list(bundle.hop_history)
-                bundle.hop_history.append(
-                    {
-                        "from_node": from_id,
-                        "to_node": to_id,
-                        "time": round(self.current_time, 3),
-                        "transmission_time_ms": round(tx_ms, 3),
-                    }
-                )
+        # The receiver may have obtained the bundle elsewhere or filled up
+        # while this copy was in flight, and the TTL may have run out.
+        accepted = (
+            not bundle.is_expired(self.current_time)
+            and not receiver.has_bundle(bundle.bundle_id)
+            and receiver.add_bundle(bundle)
+        )
+        self.router.on_transfer_result(sender, receiver, bundle, accepted)
+        if not accepted:
+            return
 
-                transfer_evt = {
-                    "type": "BUNDLE_TRANSFER",
-                    "time": round(self.current_time, 3),
-                    "node_from": from_id,
-                    "node_to": to_id,
-                    "bundle_id": bundle.bundle_id,
-                    "event_data": {"transmission_time_ms": round(tx_ms, 3)},
-                }
-                self._metrics.log_event(
-                    "BUNDLE_TRANSFER",
-                    self.current_time,
-                    node_from=from_id,
-                    node_to=to_id,
-                    bundle_id=bundle.bundle_id,
-                    event_data={"transmission_time_ms": round(tx_ms, 3)},
-                )
-                self._emit_event(transfer_evt)
+        self._metrics.record_transfer()
+        bundle.transmission_time_ms += tx_ms
 
-                # PCAP: log bundle transfer
-                if self._pcap is not None:
-                    self._pcap.log_bundle_transfer(
-                        from_node=from_id,
-                        to_node=to_id,
-                        bundle_payload=bundle.payload or b"<encrypted>",
-                        sim_time=self.current_time,
-                        bundle_id=bundle.bundle_id,
-                        source=bundle.source,
-                        destination=bundle.destination,
-                        creation_time=bundle.creation_time,
-                        ttl=bundle.ttl,
-                    )
+        # Track hop history (detach list to avoid shallow-copy mutation)
+        bundle.hop_history = list(bundle.hop_history)
+        bundle.hop_history.append(
+            {
+                "from_node": from_id,
+                "to_node": to_id,
+                "time": round(self.current_time, 3),
+                "transmission_time_ms": round(tx_ms, 3),
+            }
+        )
 
-                if to_id == bundle.destination:
-                    self._handle_delivery(bundle, receiver)
+        event_data = {
+            "transmission_time_ms": round(tx_ms, 3),
+            "propagation_delay_s": round(event.data["delay_s"], 3),
+        }
+        self._metrics.log_event(
+            "BUNDLE_TRANSFER",
+            self.current_time,
+            node_from=from_id,
+            node_to=to_id,
+            bundle_id=bundle.bundle_id,
+            event_data=event_data,
+        )
+        self._emit_event(
+            {
+                "type": "BUNDLE_TRANSFER",
+                "time": round(self.current_time, 3),
+                "node_from": from_id,
+                "node_to": to_id,
+                "bundle_id": bundle.bundle_id,
+                "event_data": event_data,
+            }
+        )
+
+        # PCAP: log bundle transfer (the wire carries ciphertext)
+        if self._pcap is not None:
+            self._pcap.log_bundle_transfer(
+                from_node=from_id,
+                to_node=to_id,
+                bundle_payload=self._wire_payload(bundle) or b"<empty>",
+                sim_time=self.current_time,
+                bundle_id=bundle.bundle_id,
+                source=bundle.source,
+                destination=bundle.destination,
+                creation_time=bundle.creation_time,
+                ttl=bundle.ttl,
+            )
+
+        if to_id == bundle.destination:
+            self._handle_delivery(bundle, receiver)
 
     def _handle_contact_end(self, event: SimEvent) -> None:
         """Handle a CONTACT_END event."""
@@ -472,9 +526,7 @@ class SimulationEngine:
 
         # Compute payload size for transmission time calculation
         if bundle.encrypted_payload is not None:
-            import json as _json
-
-            bundle.payload_size_bytes = len(_json.dumps(bundle.encrypted_payload))
+            bundle.payload_size_bytes = len(json.dumps(bundle.encrypted_payload))
         else:
             bundle.payload_size_bytes = len(bundle.payload)
 
@@ -497,9 +549,7 @@ class SimulationEngine:
         )
         encrypted_preview = None
         if bundle.encrypted_payload is not None:
-            import json as _ejson
-
-            encrypted_preview = _ejson.dumps(bundle.encrypted_payload)[:80]
+            encrypted_preview = json.dumps(bundle.encrypted_payload)[:80]
 
         create_evt = {
             "type": "BUNDLE_CREATE",
@@ -530,7 +580,7 @@ class SimulationEngine:
             self._pcap.log_bundle_creation(
                 source=source_id,
                 destination=dest_id,
-                bundle_payload=payload,
+                bundle_payload=self._wire_payload(bundle),
                 sim_time=self.current_time,
                 bundle_id=bundle.bundle_id,
                 ttl=bundle.ttl,
@@ -638,7 +688,7 @@ class SimulationEngine:
             self._pcap.log_bundle_delivery(
                 from_node=bundle.source,
                 to_node=dest_node.node_id,
-                bundle_payload=bundle.payload or b"<delivered>",
+                bundle_payload=self._wire_payload(bundle) or b"<delivered>",
                 sim_time=self.current_time,
                 bundle_id=bundle.bundle_id,
                 source=bundle.source,
@@ -721,6 +771,8 @@ class SimulationEngine:
                 self._handle_contact_end(event)
             elif event.event_type == EventType.BUNDLE_CREATE:
                 self._handle_bundle_create(event)
+            elif event.event_type == EventType.BUNDLE_ARRIVE:
+                self._handle_bundle_arrive(event)
             elif event.event_type == EventType.BUNDLE_EXPIRE:
                 self._handle_bundle_expire(event)
 
@@ -799,7 +851,6 @@ class SimulationEngine:
         Returns:
             Dict mapping bundle_id to detail dict.
         """
-        import json as _bjson
 
         details: dict[str, dict[str, Any]] = {}
         for bid, b in self._all_bundles.items():
@@ -808,7 +859,7 @@ class SimulationEngine:
             )
             encrypted_preview = None
             if b.encrypted_payload is not None:
-                encrypted_preview = _bjson.dumps(b.encrypted_payload)[:80]
+                encrypted_preview = json.dumps(b.encrypted_payload)[:80]
             details[bid] = {
                 "bundle_id": b.bundle_id,
                 "source": b.source,

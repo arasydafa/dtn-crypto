@@ -113,9 +113,11 @@ class SprayAndWaitRouter(BaseRouter):
                 continue
 
             # Split tokens: give floor(n/2) to receiver, keep ceil(n/2).
-            # The sender's tokens are only reduced in on_transfer_result(),
-            # once the engine confirms the receiver accepted the copy.
+            # The handed-over tokens are *reserved* now (so overlapping
+            # contacts can never spend the same tokens twice) and refunded in
+            # on_transfer_result() if the transfer does not complete.
             tokens_to_give = bundle.spray_tokens // 2
+            bundle.spray_tokens -= tokens_to_give
 
             bundle_copy = copy.copy(bundle)
             bundle_copy.hop_count += 1
@@ -131,9 +133,10 @@ class SprayAndWaitRouter(BaseRouter):
         bundle: SimBundle,
         success: bool,
     ) -> None:
-        """Deduct sprayed tokens from the sender after a successful transfer.
+        """Refund reserved tokens to the sender when a transfer fails.
 
-        Direct delivery to the destination does not consume tokens.
+        Tokens are reserved when the transfer is planned; direct delivery to
+        the destination never reserves any.
 
         Args:
             sender: The sending node.
@@ -141,11 +144,11 @@ class SprayAndWaitRouter(BaseRouter):
             bundle: The transferred copy (carries the tokens handed over).
             success: Whether the receiver accepted the copy.
         """
-        if not success or bundle.destination == receiver.node_id:
+        if success or bundle.destination == receiver.node_id:
             return
         for held in sender.buffer:
             if held.bundle_id == bundle.bundle_id:
-                held.spray_tokens = max(1, held.spray_tokens - bundle.spray_tokens)
+                held.spray_tokens += bundle.spray_tokens
                 break
 
     def init_bundle_tokens(self, bundle: SimBundle) -> None:

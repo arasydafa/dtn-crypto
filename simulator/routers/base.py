@@ -58,12 +58,14 @@ class BaseRouter(abc.ABC):
         bundle: SimBundle,
         success: bool,
     ) -> None:
-        """Called by the engine after each planned transfer is attempted.
+        """Called by the engine once the outcome of each planned transfer is known.
 
-        Routers that keep per-copy state (e.g. Spray-and-Wait tokens) should
-        commit it here, only when ``success`` is True, so that a transfer
-        refused by the engine (full buffer, contact capacity, hop limit)
-        never destroys state.
+        The engine calls this exactly once for every transfer returned by
+        :meth:`on_contact`: immediately if it is refused (contact capacity, hop
+        limit) or when it arrives (possibly refused then: buffer full,
+        duplicate, expired). Routers that reserve per-copy state while planning
+        (e.g. Spray-and-Wait tokens) should release it here when ``success``
+        is False.
 
         Args:
             sender: The sending node.

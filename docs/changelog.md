@@ -5,6 +5,8 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- Contact plans (`--contact-plan`, per-contact `bandwidth_bps`/`delay_s`) and a scenario-level `propagation_delay_s` (20 s in `deepspace`)
+- BPv7 bundle fragmentation in PCAP captures for payloads over 60 kB
 - `--runs N` batch mode: repeat over consecutive seeds and report mean ± 95% CI per router (paired seeds), with per-run and summary CSV export
 - `MAX_CONCURRENT_SIMULATIONS` and `DTN_RESULTS_DIR` settings; WebSocket origin check
 - Simulator invariant tests (`tests/test_simulator.py`)
@@ -16,6 +18,8 @@ All notable changes to the DTN Crypto Simulator project.
 - CP-ABE is documented as a simulation-only stand-in
 
 ### Fixed
+- PCAP captures carried plaintext for encrypted bundles, and a payload over ~64 kB crashed the run
+- Transfers were stamped at contact start; they are now stamped when the bundle arrives (transmission time + propagation delay)
 - WebSocket handler hanging when a simulation raised; frontend stuck in "running" after a dropped connection
 - `integrity_failures` metric always 0
 - Docker build (tracked `uv.lock`, no editable project install); hard-coded `localhost:8000` API URL

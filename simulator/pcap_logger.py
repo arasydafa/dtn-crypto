@@ -125,6 +125,8 @@ def encode_bpv7_bundle(
     lifetime_ms: int = 3600000,
     bundle_flags: int = 0,
     bundle_id: str = "",
+    fragment_offset: int | None = None,
+    total_adu_length: int | None = None,
 ) -> bytes:
     """Encode a BPv7 bundle as CBOR (RFC 9171).
 
@@ -140,14 +142,32 @@ def encode_bpv7_bundle(
         lifetime_ms: Bundle lifetime in milliseconds.
         bundle_flags: Bundle processing control flags.
         bundle_id: Optional bundle ID to embed in payload.
+        fragment_offset: If set, encode this bundle as a fragment (RFC 9171
+            section 4.2.2) whose payload starts at this offset of the
+            application data unit. Requires ``total_adu_length``.
+        total_adu_length: Total length of the original application data unit
+            (only used for fragments).
 
     Returns:
         CBOR-encoded BPv7 bundle bytes.
+
+    Raises:
+        ValueError: If only one of the two fragment fields is given.
     """
+    if (fragment_offset is None) != (total_adu_length is None):
+        raise ValueError("fragment_offset and total_adu_length must be given together")
+    is_fragment = fragment_offset is not None
+    if is_fragment:
+        bundle_flags |= 0x0001  # "bundle is a fragment"
     # Convert Unix time to DTN time (seconds since 2000-01-01)
     dtn_time = max(0, int(creation_time - _DTN_EPOCH))
 
     # Primary Block: [version, flags, crc_type, dest, source, report_to, timestamp, lifetime]
+    fragment_fields = (
+        [_cbor_encode_uint(fragment_offset or 0), _cbor_encode_uint(total_adu_length or 0)]
+        if is_fragment
+        else []
+    )
     primary_block = _cbor_encode_array(
         [
             _cbor_encode_uint(7),  # version = 7
@@ -165,6 +185,7 @@ def encode_bpv7_bundle(
                 ]
             ),
             _cbor_encode_uint(lifetime_ms),  # lifetime in ms
+            *fragment_fields,  # fragment offset, total ADU length (fragments only)
         ]
     )
 
@@ -330,6 +351,10 @@ _PCAP_LINKTYPE_ETHERNET = 1
 # Bundle Protocol UDP port
 BUNDLE_PROTOCOL_PORT = 4556
 
+# A UDP datagram carries at most 65507 bytes (16-bit length fields). Payloads
+# larger than this are sent as BPv7 bundle fragments, each safely below it.
+MAX_FRAGMENT_PAYLOAD = 60_000
+
 
 class PcapBundleLogger:
     """Writes BPv7 bundle protocol frames to a PCAP file.
@@ -441,16 +466,60 @@ class PcapBundleLogger:
         """
         self._sequence += 1
 
-        # Encode BPv7 bundle
+        # Large payloads cannot fit one UDP datagram: send BPv7 fragments that
+        # share the creation timestamp and sequence number (RFC 9171 5.8).
+        total = len(bundle_payload)
+        if total <= MAX_FRAGMENT_PAYLOAD:
+            chunks: list[tuple[int | None, bytes]] = [(None, bundle_payload)]
+        else:
+            chunks = [
+                (offset, bundle_payload[offset : offset + MAX_FRAGMENT_PAYLOAD])
+                for offset in range(0, total, MAX_FRAGMENT_PAYLOAD)
+            ]
+
+        for offset, chunk in chunks:
+            self._write_bundle_frame(
+                from_node=from_node,
+                to_node=to_node,
+                payload=chunk,
+                sim_time=sim_time,
+                bundle_id=bundle_id if offset in (None, 0) else "",
+                source=source or from_node,
+                destination=destination or to_node,
+                creation_time=creation_time or sim_time,
+                ttl=ttl,
+                bundle_flags=bundle_flags,
+                fragment_offset=offset,
+                total_adu_length=total if offset is not None else None,
+            )
+
+    def _write_bundle_frame(
+        self,
+        from_node: str,
+        to_node: str,
+        payload: bytes,
+        sim_time: float,
+        bundle_id: str,
+        source: str,
+        destination: str,
+        creation_time: float,
+        ttl: int,
+        bundle_flags: int,
+        fragment_offset: int | None,
+        total_adu_length: int | None,
+    ) -> None:
+        """Encode one BPv7 bundle (or fragment) and write it as a PCAP frame."""
         bpv7_data = encode_bpv7_bundle(
-            source=source or from_node,
-            destination=destination or to_node,
-            payload=bundle_payload,
-            creation_time=creation_time or sim_time,
+            source=source,
+            destination=destination,
+            payload=payload,
+            creation_time=creation_time,
             sequence=self._sequence,
             lifetime_ms=ttl * 1000,
             bundle_flags=bundle_flags,
             bundle_id=bundle_id,
+            fragment_offset=fragment_offset,
+            total_adu_length=total_adu_length,
         )
 
         # Build UDP segment

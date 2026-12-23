@@ -31,7 +31,7 @@ from simulator.metrics import (
     export_comparison_csv,
     print_comparison_table,
 )
-from simulator.scenarios import load_custom_config
+from simulator.scenarios import get_scenario_config, load_contact_plan, load_custom_config
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -90,6 +90,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=str,
         default=None,
         help="Path to custom JSON configuration file",
+    )
+    parser.add_argument(
+        "--contact-plan",
+        type=str,
+        default=None,
+        help=(
+            "JSON contact plan (list of {node_a, node_b, start, end[, bandwidth_bps, delay_s]}) "
+            "used instead of random contacts, e.g. from orbit predictions"
+        ),
     )
     parser.add_argument(
         "--output",
@@ -193,6 +202,25 @@ def _load_custom_payload(args: argparse.Namespace) -> bytes | None:
     return None
 
 
+def build_config(args: argparse.Namespace) -> dict | None:
+    """Build the scenario config from ``--config`` and ``--contact-plan``.
+
+    Args:
+        args: Parsed command-line arguments.
+
+    Returns:
+        A config dict, or None when the plain scenario preset should be used.
+    """
+    config = load_custom_config(args.config) if args.config else None
+    if args.contact_plan:
+        if config is None:
+            config = get_scenario_config(
+                args.scenario, args.nodes, args.duration, args.seed, args.message_rate
+            )
+        config["contact_plan"] = load_contact_plan(args.contact_plan)
+    return config
+
+
 def run_single(args: argparse.Namespace) -> SimulationMetrics:
     """Run a single simulation with the specified configuration.
 
@@ -202,10 +230,7 @@ def run_single(args: argparse.Namespace) -> SimulationMetrics:
     Returns:
         Computed simulation metrics.
     """
-    # Load config
-    config = None
-    if args.config:
-        config = load_custom_config(args.config)
+    config = build_config(args)
 
     custom_payload = _load_custom_payload(args)
     router = create_router(args.router)
@@ -239,9 +264,7 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
     all_metrics: list[SimulationMetrics] = []
     router_names = ["epidemic", "prophet", "spray"]
 
-    config = None
-    if args.config:
-        config = load_custom_config(args.config)
+    config = build_config(args)
 
     custom_payload = _load_custom_payload(args)
 
@@ -280,7 +303,7 @@ def run_batch_mode(args: argparse.Namespace) -> None:
     """
     routers = ["epidemic", "prophet", "spray"] if args.compare else [args.router]
     seeds = list(range(args.seed, args.seed + args.runs))
-    config = load_custom_config(args.config) if args.config else None
+    config = build_config(args)
 
     def progress(router: str, done: int, total: int) -> None:
         print(f"\r  [{done}/{total}] {router:<9}", end="", file=sys.stderr, flush=True)

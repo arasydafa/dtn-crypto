@@ -132,6 +132,29 @@ interface Props {
  *     └── g.labels (node ID text)
  * ```
  */
+/** Escape text before interpolating it into tooltip HTML. */
+function escapeHtml(text: string): string {
+    return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+/** Separator for contact keys; node ids contain "-", so it must be something else. */
+const CONTACT_KEY_SEP = "|";
+
+/** Build the order-independent key of a contact between two nodes. */
+function contactKey(a: string, b: string): string {
+    return [a, b].sort().join(CONTACT_KEY_SEP);
+}
+
+/** True if the contact key involves exactly this node (not just a matching prefix such as node-1 vs node-10). */
+function contactInvolves(key: string, nodeId: string): boolean {
+    return key.split(CONTACT_KEY_SEP).includes(nodeId);
+}
+
 export default function NetworkGraph({ numNodes, events, onNodeSelect, highlightPath, animationSpeed = 1, runId = 0, layout = "force" }: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
     const svgRef = useRef<SVGSVGElement>(null);
@@ -150,6 +173,11 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
     const draggedRef = useRef(false);
     const activeTransfersRef = useRef<ActiveTransfer[]>([]);
     const persistentTransfersRef = useRef<PersistentTransfer[]>([]);
+    /** Node pairs that already have a persistent transfer line (one line per pair, not per bundle). */
+    const transferPairsRef = useRef<Set<string>>(new Set());
+    /** Plaintext previews by bundle id, taken from BUNDLE_CREATE events, for the tooltip. */
+    const previewsRef = useRef<Map<string, string>>(new Map());
+    const runIdRef = useRef(runId);
     const nodeRolesRef = useRef<Record<string, Set<NodeRole>>>( {});
 
     /**
@@ -209,10 +237,10 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                     html += `<div class="flex justify-between gap-3 py-0.5 text-xs"><span class="font-semibold text-warning">Transfers (${nodeTransfers.length})</span></div>`;
                     for (const transfer of nodeTransfers.slice(0, 3)) {
                         html += `<div class="flex justify-between gap-3 py-0.5 text-[11px] text-ot-muted">`;
-                        html += `<span>${transfer.from} → ${transfer.to}</span>`;
+                        html += `<span>${escapeHtml(transfer.from)} → ${escapeHtml(transfer.to)}</span>`;
                         html += `</div>`;
                         if (transfer.payloadPreview) {
-                            html += `<div class="mt-1 max-h-[60px] overflow-hidden rounded-ot-sm bg-navy-bg px-2 py-1.5 font-mono text-[11px] leading-snug text-navy-text" style="word-break: break-all;">${transfer.payloadPreview.length > 50 ? transfer.payloadPreview.slice(0, 50) + '...' : transfer.payloadPreview}</div>`;
+                            html += `<div class="mt-1 max-h-[60px] overflow-hidden rounded-ot-sm bg-navy-bg px-2 py-1.5 font-mono text-[11px] leading-snug text-navy-text" style="word-break: break-all;">${escapeHtml(transfer.payloadPreview.length > 50 ? transfer.payloadPreview.slice(0, 50) + '...' : transfer.payloadPreview)}</div>`;
                         }
                     }
                 }
@@ -280,11 +308,11 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
      * Compute node roles from the full event history.
      * Roles determine the color rings drawn around each node.
      *
-     * @param evts - Array of simulation events to analyze.
+     * @param evts - Events to fold in (only the new ones when updating incrementally).
+     * @param roles - Existing role map to update in place (a fresh map by default).
      * @returns Map of node IDs to their set of roles.
      */
-    const computeNodeRoles = useCallback((evts: SimulationEvent[]) => {
-        const roles: Record<string, Set<NodeRole>> = {};
+    const computeNodeRoles = useCallback((evts: SimulationEvent[], roles: Record<string, Set<NodeRole>> = {}) => {
         for (const evt of evts) {
             if (evt.type === "BUNDLE_CREATE") {
                 if (!roles[evt.node_from]) roles[evt.node_from] = new Set();
@@ -321,6 +349,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             destination: { r: 13, ringClass: "dtn-destination-ring" },
         };
 
+        const pos = new Map(nodesRef.current.map((n) => [n.id, n]));
         for (const [nodeId, roleSet] of Object.entries(nodeRolesRef.current)) {
             for (const role of roleSet) {
                 ringData.push({ nodeId, role, ...roleConfig[role] });
@@ -338,11 +367,11 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             .attr("stroke-width", 1.5)
             .merge(ringSel)
             .attr("cx", (d: typeof ringData[number]) => {
-                const node = nodesRef.current.find(n => n.id === d.nodeId);
+                const node = pos.get(d.nodeId);
                 return node?.x ?? 0;
             })
             .attr("cy", (d: typeof ringData[number]) => {
-                const node = nodesRef.current.find(n => n.id === d.nodeId);
+                const node = pos.get(d.nodeId);
                 return node?.y ?? 0;
             });
     }, []);
@@ -426,6 +455,8 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         nodeStatesRef.current = nodeStates;
         bundleTransitsRef.current = [];
         persistentTransfersRef.current = [];
+        transferPairsRef.current = new Set();
+        previewsRef.current = new Map();
         nodeRolesRef.current = {};
         bufferCountsRef.current = {};
         deliverCountsRef.current = {};
@@ -441,6 +472,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
 
         simulation
             .on("tick", () => {
+                const pos = new Map(nodesRef.current.map((n) => [n.id, n]));
                 // Update data-bound links
                 linkGroup
                     .selectAll<any, any>("line.link-base")
@@ -453,19 +485,19 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                 linkGroup
                     .selectAll<any, PersistentTransfer>("line.dtn-link-transfer")
                     .attr("x1", (d: any) => {
-                        const node = nodesRef.current.find(n => n.id === d.from);
+                        const node = pos.get(d.from);
                         return node?.x ?? 0;
                     })
                     .attr("y1", (d: any) => {
-                        const node = nodesRef.current.find(n => n.id === d.from);
+                        const node = pos.get(d.from);
                         return node?.y ?? 0;
                     })
                     .attr("x2", (d: any) => {
-                        const node = nodesRef.current.find(n => n.id === d.to);
+                        const node = pos.get(d.to);
                         return node?.x ?? 0;
                     })
                     .attr("y2", (d: any) => {
-                        const node = nodesRef.current.find(n => n.id === d.to);
+                        const node = pos.get(d.to);
                         return node?.y ?? 0;
                     });
 
@@ -485,11 +517,11 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                     roleRingsGroup
                         .selectAll<SVGCircleElement, { nodeId: string; role: NodeRole; r: number; ringClass: string }>("circle.dtn-role-ring")
                         .attr("cx", (d) => {
-                            const node = nodesRef.current.find(n => n.id === d.nodeId);
+                            const node = pos.get(d.nodeId);
                             return node?.x ?? 0;
                         })
                         .attr("cy", (d) => {
-                            const node = nodesRef.current.find(n => n.id === d.nodeId);
+                            const node = pos.get(d.nodeId);
                             return node?.y ?? 0;
                         });
                 }
@@ -596,6 +628,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         const labelGroup = svg.select<SVGGElement>("g.labels");
 
         simulation.on("tick", () => {
+            const pos = new Map(nodesRef.current.map((n) => [n.id, n]));
             linkGroup
                 .selectAll<any, any>("line.link-base")
                 .attr("x1", (d: any) => ((d.source as GraphNode).x ?? 0))
@@ -605,10 +638,10 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
 
             linkGroup
                 .selectAll<any, PersistentTransfer>("line.dtn-link-transfer")
-                .attr("x1", (d: any) => nodesRef.current.find(n => n.id === d.from)?.x ?? 0)
-                .attr("y1", (d: any) => nodesRef.current.find(n => n.id === d.from)?.y ?? 0)
-                .attr("x2", (d: any) => nodesRef.current.find(n => n.id === d.to)?.x ?? 0)
-                .attr("y2", (d: any) => nodesRef.current.find(n => n.id === d.to)?.y ?? 0);
+                .attr("x1", (d: any) => pos.get(d.from)?.x ?? 0)
+                .attr("y1", (d: any) => pos.get(d.from)?.y ?? 0)
+                .attr("x2", (d: any) => pos.get(d.to)?.x ?? 0)
+                .attr("y2", (d: any) => pos.get(d.to)?.y ?? 0);
 
             nodeGroup
                 .selectAll<SVGCircleElement, GraphNode>("circle")
@@ -623,8 +656,8 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             const roleRingsGroup = svg.select<SVGGElement>("g.role-rings");
             roleRingsGroup
                 .selectAll<SVGCircleElement, { nodeId: string; role: NodeRole; r: number; ringClass: string }>("circle.dtn-role-ring")
-                .attr("cx", (d) => nodesRef.current.find(n => n.id === d.nodeId)?.x ?? 0)
-                .attr("cy", (d) => nodesRef.current.find(n => n.id === d.nodeId)?.y ?? 0);
+                .attr("cx", (d) => pos.get(d.nodeId)?.x ?? 0)
+                .attr("cy", (d) => pos.get(d.nodeId)?.y ?? 0);
 
             const bundleGroup = svg.select<SVGGElement>("g.bundles");
             const bSel = bundleGroup
@@ -657,6 +690,52 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
      *
      * @param evt - The simulation event to process.
      */
+    /**
+     * Draw one persistent line per node pair that has carried a bundle.
+     * Called once per batch of events (not per event) so cost stays linear.
+     */
+    const renderTransferLines = useCallback(() => {
+        if (!svgRef.current) return;
+        const pos = new Map(nodesRef.current.map((n) => [n.id, n]));
+        const linkGroup = d3.select(svgRef.current).select<SVGGElement>("g.links");
+        const sel = linkGroup
+            .selectAll<SVGLineElement, PersistentTransfer>("line.dtn-link-transfer")
+            .data(persistentTransfersRef.current, (d) => d.key);
+        sel.exit().remove();
+        sel.enter()
+            .append("line")
+            .attr("class", "dtn-link dtn-link-transfer")
+            .attr("x1", (d) => pos.get(d.from)?.x ?? 0)
+            .attr("y1", (d) => pos.get(d.from)?.y ?? 0)
+            .attr("x2", (d) => pos.get(d.to)?.x ?? 0)
+            .attr("y2", (d) => pos.get(d.to)?.y ?? 0);
+    }, []);
+
+    /**
+     * Clear everything derived from the event stream, so a new run (or Reset)
+     * starts from a clean graph even when the node count is unchanged.
+     */
+    const resetGraphState = useCallback(() => {
+        activeContactsRef.current = new Set();
+        linksRef.current.forEach((l) => {
+            l.active = false;
+        });
+        for (const id of Object.keys(nodeStatesRef.current)) nodeStatesRef.current[id] = "idle";
+        bundleTransitsRef.current = [];
+        activeTransfersRef.current = [];
+        persistentTransfersRef.current = [];
+        transferPairsRef.current = new Set();
+        previewsRef.current = new Map();
+        nodeRolesRef.current = {};
+        bufferCountsRef.current = {};
+        deliverCountsRef.current = {};
+        if (svgRef.current) {
+            d3.select(svgRef.current).selectAll("line.dtn-link-transfer").remove();
+        }
+        renderRoleRings();
+        renderGraph();
+    }, [renderGraph, renderRoleRings]);
+
     const processEvent = useCallback(
         (evt: SimulationEvent) => {
             const nodes = nodesRef.current;
@@ -665,61 +744,53 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             const nodeStates = nodeStatesRef.current;
 
             if (evt.type === "CONTACT_START") {
-                const key = [evt.node_from, evt.node_to].sort().join("-");
+                const key = contactKey(evt.node_from, evt.node_to);
                 activeContacts.add(key);
                 const link = links.find((l) => {
                     const s = typeof l.source === "object" ? (l.source as GraphNode).id : String(l.source);
                     const t = typeof l.target === "object" ? (l.target as GraphNode).id : String(l.target);
-                    return [s, t].sort().join("-") === key;
+                    return contactKey(s, t) === key;
                 });
                 if (link) link.active = true;
                 nodeStates[evt.node_from] = "active";
                 nodeStates[evt.node_to] = "active";
             } else if (evt.type === "CONTACT_END") {
-                const key = [evt.node_from, evt.node_to].sort().join("-");
+                const key = contactKey(evt.node_from, evt.node_to);
                 activeContacts.delete(key);
                 const link = links.find((l) => {
                     const s = typeof l.source === "object" ? (l.source as GraphNode).id : String(l.source);
                     const t = typeof l.target === "object" ? (l.target as GraphNode).id : String(l.target);
-                    return [s, t].sort().join("-") === key;
+                    return contactKey(s, t) === key;
                 });
                 if (link) link.active = false;
                 [evt.node_from, evt.node_to].forEach((nid) => {
-                    const hasContact = [...activeContacts].some((k) => k.includes(nid));
+                    const hasContact = [...activeContacts].some((k) => contactInvolves(k, nid));
                     if (!hasContact) nodeStates[nid] = "idle";
                 });
             } else if (evt.type === "BUNDLE_CREATE") {
+                const created = evt.event_data?.plaintext_preview;
+                if (typeof created === "string" && created) {
+                    previewsRef.current.set(evt.bundle_id, created);
+                }
                 bufferCountsRef.current[evt.node_from] =
                     (bufferCountsRef.current[evt.node_from] || 0) + 1;
             } else if (evt.type === "BUNDLE_TRANSFER") {
                 const src = nodes.find((n) => n.id === evt.node_from);
                 const dst = nodes.find((n) => n.id === evt.node_to);
                 if (src && dst && src.x != null && src.y != null && dst.x != null && dst.y != null) {
-                    // Add persistent transfer line (stays visible after simulation)
-                    const transferKey = `${evt.bundle_id}:${evt.node_from}->${evt.node_to}`;
-                    persistentTransfersRef.current.push({
-                        key: transferKey,
-                        from: evt.node_from,
-                        to: evt.node_to,
-                    });
-
-                    // Render transfer line with data binding
-                    const svg = d3.select(svgRef.current);
-                    const linkGroup = svg.select<SVGGElement>("g.links");
-                    const transferSel = linkGroup
-                        .selectAll<any, PersistentTransfer>("line.dtn-link-transfer")
-                        .data(persistentTransfersRef.current, (d: any) => d.key);
-                    transferSel.exit().remove();
-                    transferSel.enter().append("line")
-                        .attr("class", "dtn-link dtn-link-transfer")
-                        .attr("x1", src.x)
-                        .attr("y1", src.y)
-                        .attr("x2", dst.x)
-                        .attr("y2", dst.y);
+                    // One persistent line per node pair (drawn once per batch, see renderTransferLines)
+                    const transferKey = `${evt.node_from}->${evt.node_to}`;
+                    if (!transferPairsRef.current.has(transferKey)) {
+                        transferPairsRef.current.add(transferKey);
+                        persistentTransfersRef.current.push({
+                            key: transferKey,
+                            from: evt.node_from,
+                            to: evt.node_to,
+                        });
+                    }
 
                     // Track active transfer for tooltip
-                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    const preview = (evt as any).plaintext_preview as string | undefined;
+                    const preview = previewsRef.current.get(evt.bundle_id);
                     activeTransfersRef.current.push({
                         bundleId: evt.bundle_id,
                         from: evt.node_from,
@@ -761,7 +832,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                 setTimeout(() => {
                     if (nodeStatesRef.current[nodeId] === "delivering") {
                         const hasContact = [...activeContactsRef.current].some((k) =>
-                            k.includes(nodeId),
+                            contactInvolves(k, nodeId),
                         );
                         nodeStatesRef.current[nodeId] = hasContact ? "active" : "idle";
                         renderGraph();
@@ -772,16 +843,19 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         [renderGraph, animationSpeed],
     );
 
-    /** Reset the event processor's position when a new simulation starts. */
-    useEffect(() => {
-        processedRef.current = 0;
-    }, [runId]);
-
     /**
      * Process newly arrived events since the last render.
-     * Updates node roles, role rings, and re-renders the graph.
+     * The graph is reset when a new run starts (runId changes) or the event
+     * list shrinks (Reset), even if the node count is unchanged. Node roles
+     * are updated incrementally from the new events only.
      */
     useEffect(() => {
+        if (runId !== runIdRef.current || events.length < processedRef.current) {
+            runIdRef.current = runId;
+            processedRef.current = 0;
+            resetGraphState();
+        }
+
         const start = processedRef.current;
         if (start >= events.length) return;
 
@@ -792,11 +866,11 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             processEvent(evt);
         }
 
-        // Update node roles from all events
-        nodeRolesRef.current = computeNodeRoles(events);
+        computeNodeRoles(newEvents, nodeRolesRef.current);
+        renderTransferLines();
         renderRoleRings();
         renderGraph();
-    }, [events, renderGraph, processEvent, computeNodeRoles, renderRoleRings]);
+    }, [events, runId, renderGraph, processEvent, computeNodeRoles, renderRoleRings, renderTransferLines, resetGraphState]);
 
     /**
      * Draw highlighted path lines when a bundle is selected.

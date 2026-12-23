@@ -18,7 +18,7 @@ import pytest
 from simulator.engine import SimulationCancelledError, SimulationEngine, create_router
 from simulator.models import Node, SimBundle
 from simulator.routers.spray import SprayAndWaitRouter
-from simulator.scenarios import get_scenario_config
+from simulator.scenarios import get_scenario_config, load_contact_plan, parse_contact_plan
 
 
 def _engine(
@@ -102,35 +102,6 @@ def test_hop_limit_is_enforced(tmp_path: Path) -> None:
     assert all(e["node_from"] == details[e["bundle_id"]]["source"] for e in transfers)
 
 
-def test_contact_capacity_limits_bytes_per_direction(tmp_path: Path) -> None:
-    bps = 400  # a 60-300 s contact carries 3-15 kB; bundles are ~1-2 kB
-    engine = _engine(tmp_path, params={"link_bandwidth_bps": bps, "contact_probability": 0.2})
-    engine.run()
-    log = engine.get_event_log()
-    details = engine.get_bundle_details()
-    durations = {
-        (e["time"], e["node_from"], e["node_to"]): e["event_data"]["duration"]
-        for e in log
-        if e["type"] == "CONTACT_START"
-    }
-    sent: Counter[tuple[float, str]] = Counter()
-    for e in log:
-        if e["type"] == "BUNDLE_TRANSFER":
-            sent[(e["time"], e["node_from"])] += details[e["bundle_id"]]["payload_size_bytes"]
-    assert sent
-    for (t, sender), used in sent.items():
-        cap = max(
-            bps * d / 8 for (ct, a, b), d in durations.items() if ct == t and sender in (a, b)
-        )
-        assert used <= cap + 1e-6
-
-
-def test_capacity_reduces_transfers(tmp_path: Path) -> None:
-    fast = _engine(tmp_path / "fast", params={"link_bandwidth_bps": 10_000_000})
-    slow = _engine(tmp_path / "slow", params={"link_bandwidth_bps": 200})
-    assert slow.run().total_transfers < fast.run().total_transfers
-
-
 def test_spray_tokens_never_created_and_conserved_on_refusal(tmp_path: Path) -> None:
     engine = _engine(tmp_path, router="spray", params={"buffer_size": 4})
     engine.run()
@@ -138,12 +109,14 @@ def test_spray_tokens_never_created_and_conserved_on_refusal(tmp_path: Path) -> 
     per_bundle: Counter[str] = Counter()
     for node in engine.nodes.values():
         for b in node.buffer:
+            if b.destination == node.node_id:
+                continue  # a direct-delivery copy is not a spray copy
             assert b.spray_tokens >= 1
             per_bundle[b.bundle_id] += b.spray_tokens
     assert all(total <= limit for total in per_bundle.values())
 
 
-def test_spray_tokens_only_deducted_on_success() -> None:
+def test_spray_tokens_reserved_on_plan_and_refunded_on_failure() -> None:
     router = SprayAndWaitRouter(num_copies=6)
     a, b = Node(node_id="a", buffer_size=5), Node(node_id="b", buffer_size=5)
     bundle = SimBundle(bundle_id="x1", source="a", destination="z", creation_time=0.0, ttl=999)
@@ -151,13 +124,28 @@ def test_spray_tokens_only_deducted_on_success() -> None:
     a.add_bundle(bundle)
 
     (_, _, copy_) = router.on_contact(a, b, 1.0)[0]
-    assert a.buffer[0].spray_tokens == 6, "planning must not mutate the sender"
     assert copy_.spray_tokens == 3
+    assert a.buffer[0].spray_tokens == 3, "handed-over tokens are reserved at planning"
 
-    router.on_transfer_result(a, b, copy_, success=False)
-    assert a.buffer[0].spray_tokens == 6
     router.on_transfer_result(a, b, copy_, success=True)
     assert a.buffer[0].spray_tokens == 3
+    router.on_transfer_result(a, b, copy_, success=False)
+    assert a.buffer[0].spray_tokens == 6, "failed transfers refund the reservation"
+
+
+def test_overlapping_contacts_cannot_spend_tokens_twice(tmp_path: Path) -> None:
+    """node-0 meets two peers at once; together they may receive at most L-1 tokens."""
+    plan = [
+        {"node_a": "node-0", "node_b": "node-1", "start": 100, "end": 400},
+        {"node_a": "node-0", "node_b": "node-2", "start": 100, "end": 400},
+    ]
+    engine = _plan_engine(tmp_path, plan, nodes=4, router="spray", message_rate=6.0)
+    engine.run()
+    held = [(n, b) for n in engine.nodes.values() for b in n.buffer if b.destination != n.node_id]
+    assert held
+    for bundle_id in {b.bundle_id for _, b in held}:
+        total = sum(b.spray_tokens for _, b in held if b.bundle_id == bundle_id)
+        assert total <= engine.router.num_copies  # type: ignore[attr-defined]
 
 
 def test_destination_rejects_duplicate_after_eviction() -> None:
@@ -192,3 +180,250 @@ def test_cancel_event_aborts_run(tmp_path: Path) -> None:
     engine = _engine(tmp_path, cancel_event=cancel)
     with pytest.raises(SimulationCancelledError):
         engine.run()
+
+
+def _plan_engine(
+    tmp_path: Path,
+    plan: list[dict[str, Any]],
+    nodes: int = 3,
+    router: str = "epidemic",
+    seed: int = 5,
+    message_rate: float = 4.0,
+    params: dict[str, Any] | None = None,
+    **kwargs: Any,
+) -> SimulationEngine:
+    config = get_scenario_config("disaster", nodes, 600, seed, message_rate)
+    config["params"].update(params or {})
+    config["contact_plan"] = plan
+    return SimulationEngine(
+        router=create_router(router),
+        num_nodes=nodes,
+        duration=600,
+        scenario="disaster",
+        seed=seed,
+        message_rate=message_rate,
+        config=config,
+        output_path=str(tmp_path),
+        verbose=False,
+        **kwargs,
+    )
+
+
+def _transfers(engine: SimulationEngine) -> list[dict[str, Any]]:
+    return [e for e in engine.get_event_log() if e["type"] == "BUNDLE_TRANSFER"]
+
+
+def test_contact_plan_replaces_random_contacts(tmp_path: Path) -> None:
+    plan = [{"node_a": "node-0", "node_b": "node-1", "start": 200, "end": 260}]
+    engine = _plan_engine(tmp_path, plan)
+    engine.run()
+    starts = [e for e in engine.get_event_log() if e["type"] == "CONTACT_START"]
+    assert [(e["node_from"], e["node_to"], e["time"]) for e in starts] == [
+        ("node-0", "node-1", 200)
+    ]
+    assert all({e["node_from"], e["node_to"]} == {"node-0", "node-1"} for e in _transfers(engine))
+
+
+def test_contact_capacity_limits_bytes(tmp_path: Path) -> None:
+    # 100 bps for 240 s carries 3000 bytes per direction; bundles are ~1-2 kB.
+    plan = [
+        {"node_a": "node-0", "node_b": "node-1", "start": 100, "end": 340, "bandwidth_bps": 100}
+    ]
+    engine = _plan_engine(tmp_path, plan, message_rate=8.0)
+    engine.run()
+    details = engine.get_bundle_details()
+    sent: Counter[str] = Counter()
+    for e in _transfers(engine):
+        sent[e["node_from"]] += details[e["bundle_id"]]["payload_size_bytes"]
+    assert sent, "something should have been transferred"
+    assert all(used <= 3000 for used in sent.values())
+
+
+def test_transfers_are_stamped_at_arrival(tmp_path: Path) -> None:
+    """Back-to-back serial transmission plus propagation delay, per direction."""
+    bps, delay = 8000, 5.0  # 1 kB/s
+    plan = [
+        {
+            "node_a": "node-0",
+            "node_b": "node-1",
+            "start": 100,
+            "end": 500,
+            "bandwidth_bps": bps,
+            "delay_s": delay,
+        }
+    ]
+    engine = _plan_engine(tmp_path, plan, message_rate=8.0)
+    engine.run()
+    details = engine.get_bundle_details()
+    by_sender: dict[str, list[dict[str, Any]]] = {}
+    for e in _transfers(engine):
+        by_sender.setdefault(e["node_from"], []).append(e)
+    assert by_sender
+    for events in by_sender.values():
+        previous = 100.0 + delay
+        for e in sorted(events, key=lambda x: x["time"]):
+            tx = details[e["bundle_id"]]["payload_size_bytes"] * 8 / bps
+            assert e["time"] >= 100 + tx + delay - 1e-3  # never before first bit sent + propagated
+            assert e["time"] >= previous + tx - 1e-2 or previous == 100.0 + delay  # serial link
+            assert e["event_data"]["propagation_delay_s"] == delay
+            assert e["time"] <= 500 + delay + 1e-3
+            previous = e["time"]
+
+
+def test_propagation_delay_adds_latency(tmp_path: Path) -> None:
+    pairs = [("node-0", "node-1"), ("node-0", "node-2"), ("node-1", "node-2")]
+
+    def run(delay: float) -> dict[str, float]:
+        plan = [
+            {
+                "node_a": a,
+                "node_b": b,
+                "start": 50 + 100 * k,
+                "end": 110 + 100 * k,
+                "delay_s": delay,
+            }
+            for k in range(5)
+            for a, b in pairs
+        ]
+        engine = _plan_engine(tmp_path / str(delay), plan, message_rate=3.0)
+        engine.run()
+        return {
+            bid: d["delivery_time"] - d["creation_time"]
+            for bid, d in engine.get_bundle_details().items()
+            if d["delivered"]
+        }
+
+    fast, slow = run(0.0), run(30.0)
+    common = fast.keys() & slow.keys()
+    assert len(common) >= 3
+    assert all(slow[b] >= fast[b] + 30.0 - 1e-3 for b in common)
+
+
+def test_scenario_default_delay_applies(tmp_path: Path) -> None:
+    plan = [{"node_a": "node-0", "node_b": "node-1", "start": 100, "end": 400}]
+    engine = _plan_engine(tmp_path, plan, params={"propagation_delay_s": 40.0})
+    engine.run()
+    transfers = _transfers(engine)
+    assert transfers and all(e["time"] >= 140.0 for e in transfers)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"node_a": "node-0", "node_b": "node-9", "start": 0, "end": 10},
+        {"node_a": "node-0", "node_b": "node-0", "start": 0, "end": 10},
+        {"node_a": "node-0", "node_b": "node-1", "start": 10, "end": 10},
+        {"node_a": "node-0", "node_b": "node-1", "start": -1, "end": 10},
+        {"node_a": "node-0", "node_b": "node-1", "start": 0, "end": 10, "delay_s": -1},
+        {"node_a": "node-0", "start": 0, "end": 10},
+    ],
+)
+def test_invalid_contact_plan_is_rejected(entry: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        parse_contact_plan([entry], num_nodes=3, duration=100)
+
+
+def test_contact_plan_clipping_and_forms() -> None:
+    contacts = parse_contact_plan(
+        [
+            {"node_a": "node-1", "node_b": "node-2", "time": 90, "duration": 50},
+            {"node_a": "node-0", "node_b": "node-1", "start": 10, "end": 20, "bandwidth_bps": 500},
+            {"node_a": "node-0", "node_b": "node-1", "start": 150, "end": 160},
+        ],
+        num_nodes=3,
+        duration=100,
+    )
+    assert [(c.time, c.duration) for c in contacts] == [(10, 10), (90, 10)]
+    assert contacts[0].bandwidth_bps == 500
+
+
+def test_load_contact_plan_file_forms(tmp_path: Path) -> None:
+    import json
+
+    entries = [{"node_a": "node-0", "node_b": "node-1", "start": 0, "end": 5}]
+    (tmp_path / "a.json").write_text(json.dumps(entries))
+    (tmp_path / "b.json").write_text(json.dumps({"contacts": entries}))
+    (tmp_path / "c.json").write_text(json.dumps({"nope": 1}))
+    assert load_contact_plan(str(tmp_path / "a.json")) == entries
+    assert load_contact_plan(str(tmp_path / "b.json")) == entries
+    with pytest.raises(ValueError):
+        load_contact_plan(str(tmp_path / "c.json"))
+
+
+def test_in_flight_copies_never_duplicate_in_a_buffer(tmp_path: Path) -> None:
+    """node-1 and node-2 both hold a bundle and send it to node-3 while both copies are in flight."""
+    plan: list[dict[str, Any]] = []
+    for k in range(5):
+        base = 100 * k
+        plan += [
+            {
+                "node_a": "node-0",
+                "node_b": "node-1",
+                "start": base + 10,
+                "end": base + 40,
+                "delay_s": 5,
+            },
+            {
+                "node_a": "node-0",
+                "node_b": "node-2",
+                "start": base + 10,
+                "end": base + 40,
+                "delay_s": 5,
+            },
+            {
+                "node_a": "node-1",
+                "node_b": "node-3",
+                "start": base + 60,
+                "end": base + 95,
+                "delay_s": 30,
+            },
+            {
+                "node_a": "node-2",
+                "node_b": "node-3",
+                "start": base + 60,
+                "end": base + 95,
+                "delay_s": 30,
+            },
+        ]
+    engine = _plan_engine(tmp_path, plan, nodes=4, message_rate=20.0)
+    engine.run()
+    for node in engine.nodes.values():
+        ids = [b.bundle_id for b in node.buffer]
+        assert len(ids) == len(set(ids))
+    received: Counter[tuple[str, str]] = Counter(
+        (e["node_to"], e["bundle_id"]) for e in _transfers(engine)
+    )
+    assert any(node == "node-3" for node, _ in received), "scenario must exercise node-3"
+    assert max(received.values()) == 1, "a node accepts each bundle at most once"
+
+
+def test_cli_contact_plan(tmp_path: Path) -> None:
+    import json
+
+    from run_simulation import main
+
+    plan = tmp_path / "plan.json"
+    plan.write_text(
+        json.dumps({"contacts": [{"node_a": "node-0", "node_b": "node-1", "start": 5, "end": 300}]})
+    )
+    out = tmp_path / "out"
+    assert (
+        main(
+            ["--nodes", "3", "--duration", "300", "--contact-plan", str(plan), "--output", str(out)]
+        )
+        == 0
+    )
+    assert (
+        main(
+            ["--nodes", "3", "--duration", "300", "--contact-plan", str(tmp_path / "missing.json")]
+        )
+        == 1
+    )
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps([{"node_a": "node-0", "node_b": "node-7", "start": 0, "end": 5}]))
+    assert (
+        main(
+            ["--nodes", "3", "--duration", "300", "--contact-plan", str(bad), "--output", str(out)]
+        )
+        == 1
+    )

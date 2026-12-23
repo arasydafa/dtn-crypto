@@ -63,6 +63,7 @@ def get_scenario_config(
                 "message_rate": message_rate,
                 "seed": seed,
                 "link_bandwidth_bps": 1_000,
+                "propagation_delay_s": 20.0,
             },
             "node_attributes": {
                 "ground_station": ["role:receiver", "clearance:high", "type:ground"],
@@ -254,6 +255,95 @@ def assign_node_attributes(
         assignments[node_ids[i]] = list(scenario_attrs[role])
 
     return assignments
+
+
+def parse_contact_plan(
+    entries: list[dict[str, Any]],
+    num_nodes: int,
+    duration: float,
+) -> list[ContactEvent]:
+    """Validate and convert a contact plan into contact events.
+
+    A contact plan is a list of scheduled contacts, as used by space DTNs
+    (e.g. from orbit predictions). Each entry has ``node_a``, ``node_b`` and
+    either ``start`` + ``end`` or ``time`` + ``duration`` (seconds), and may
+    set ``bandwidth_bps`` and ``delay_s`` (one-way propagation delay) for that
+    contact. Node ids are ``node-0`` ... ``node-<num_nodes-1>``.
+
+    Args:
+        entries: The raw plan entries.
+        num_nodes: Number of nodes in the simulation.
+        duration: Simulation duration; contacts are clipped to it.
+
+    Returns:
+        Contact events sorted by start time (contacts after ``duration`` are dropped).
+
+    Raises:
+        ValueError: If an entry is malformed or references an unknown node.
+    """
+    valid = {f"node-{i}" for i in range(num_nodes)}
+    contacts: list[ContactEvent] = []
+    for i, e in enumerate(entries):
+        try:
+            a, b = str(e["node_a"]), str(e["node_b"])
+            if "start" in e:
+                start, end = float(e["start"]), float(e["end"])
+            else:
+                start = float(e["time"])
+                end = start + float(e["duration"])
+            bandwidth = e.get("bandwidth_bps")
+            delay = e.get("delay_s")
+            bandwidth = float(bandwidth) if bandwidth is not None else None
+            delay = float(delay) if delay is not None else None
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"contact plan entry {i} is malformed: {exc!r}") from exc
+        if a not in valid or b not in valid:
+            raise ValueError(
+                f"contact plan entry {i} references unknown node ({a}, {b}); "
+                f"valid ids are node-0..node-{num_nodes - 1}"
+            )
+        if a == b:
+            raise ValueError(f"contact plan entry {i} connects {a} to itself")
+        if start < 0 or end <= start:
+            raise ValueError(f"contact plan entry {i} has an invalid time window ({start}, {end})")
+        if (bandwidth is not None and bandwidth < 0) or (delay is not None and delay < 0):
+            raise ValueError(f"contact plan entry {i} has a negative bandwidth or delay")
+        if start >= duration:
+            continue
+        contacts.append(
+            ContactEvent(
+                time=start,
+                node_a=a,
+                node_b=b,
+                duration=min(end, duration) - start,
+                bandwidth_bps=bandwidth,
+                delay_s=delay,
+            )
+        )
+    contacts.sort(key=lambda c: c.time)
+    return contacts
+
+
+def load_contact_plan(path: str) -> list[dict[str, Any]]:
+    """Load raw contact-plan entries from a JSON file.
+
+    The file is either a list of contacts or an object with a ``contacts`` list.
+
+    Args:
+        path: Path to the JSON file.
+
+    Returns:
+        The raw entries (validate with :func:`parse_contact_plan`).
+
+    Raises:
+        ValueError: If the file does not contain a list of contacts.
+    """
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    entries = data.get("contacts") if isinstance(data, dict) else data
+    if not isinstance(entries, list):
+        raise ValueError('contact plan must be a list of contacts or {"contacts": [...]}')
+    return entries
 
 
 def load_custom_config(config_path: str) -> dict[str, Any]:
