@@ -181,7 +181,10 @@ export function useSimulation() {
   const [bundleDetails, setBundleDetails] = useState<Record<string, BundleDetail>>({});
   const [nodeDetails, setNodeDetails] = useState<Record<string, NodeDetail>>({});
   const [selectedTarget, setSelectedTarget] = useState<InspectorTarget>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // On small screens the sidebar is a drawer and starts closed.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches,
+  );
   const [bottomPanelOpen, setBottomPanelOpen] = useState(true);
   const [appLogs, setAppLogs] = useState<AppLogEntry[]>([]);
   const [animationSpeed, setAnimationSpeed] = useState(1);

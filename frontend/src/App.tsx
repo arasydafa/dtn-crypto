@@ -27,7 +27,7 @@ import SummaryBar from "./components/SummaryBar";
 import EmptyState from "./components/EmptyState";
 import { useReplay } from "./hooks/useReplay";
 import InspectorPanel from "./components/InspectorPanel";
-import NodeInspectorModal from "./components/NodeInspectorModal";
+import NodeInspector from "./components/NodeInspector";
 import ErrorBoundary from "./components/ErrorBoundary";
 
 // Lazy: pulls in react-markdown via @omega-os/ui Markdown only when opened.
@@ -180,7 +180,11 @@ export default function App() {
         status={sim.status}
         statusText={sim.statusText}
         hasResult={sim.result !== null}
-        onRun={sim.run}
+        onRun={() => {
+          // On small screens the drawer covers the graph: close it so the run is visible.
+          if (!sim.sidebarCollapsed && window.matchMedia("(max-width: 767px)").matches) sim.toggleSidebar();
+          sim.run();
+        }}
         onReset={sim.reset}
         onExport={sim.exportResults}
         onFullscreen={toggleFullscreen}
@@ -234,7 +238,7 @@ export default function App() {
                     icon={<Icon size={12} aria-hidden />}
                     title={`${l} layout`}
                   >
-                    <span className="capitalize">{l}</span>
+                    <span className="hidden capitalize sm:inline">{l}</span>
                   </Button>
                 );
               })}
@@ -243,6 +247,16 @@ export default function App() {
             <SummaryBar metrics={sim.metrics} />
             {sim.status === "done" && sim.events.length > 0 && (
               <ReplayBar replay={replay} total={sim.events.length} />
+            )}
+            {sim.selectedTarget?.type === "node" && sim.nodeDetails[sim.selectedTarget.id] && (
+              <NodeInspector
+                node={sim.nodeDetails[sim.selectedTarget.id]}
+                nodeBundles={Object.values(sim.bundleDetails).filter(
+                  (b) => b.source === sim.selectedTarget!.id || b.destination === sim.selectedTarget!.id || b.hop_history.some((h) => h.from_node === sim.selectedTarget!.id || h.to_node === sim.selectedTarget!.id)
+                )}
+                onSelectBundle={sim.selectBundle}
+                onClose={sim.clearSelection}
+              />
             )}
             <InspectorPanel
               target={sim.selectedTarget?.type === "bundle" ? sim.selectedTarget : null}
@@ -288,17 +302,6 @@ export default function App() {
         <Suspense fallback={null}>
           <WikiModal onClose={() => setShowWiki(false)} />
         </Suspense>
-      )}
-
-      {sim.selectedTarget?.type === "node" && sim.nodeDetails[sim.selectedTarget.id] && (
-        <NodeInspectorModal
-          node={sim.nodeDetails[sim.selectedTarget.id]}
-          nodeBundles={Object.values(sim.bundleDetails).filter(
-            (b) => b.source === sim.selectedTarget!.id || b.destination === sim.selectedTarget!.id || b.hop_history.some((h) => h.from_node === sim.selectedTarget!.id || h.to_node === sim.selectedTarget!.id)
-          )}
-          onSelectBundle={sim.selectBundle}
-          onClose={sim.clearSelection}
-        />
       )}
     </div>
   );

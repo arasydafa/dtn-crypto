@@ -25,7 +25,7 @@ export default function SummaryBar({ metrics }: Props) {
   const { results, security } = summaryChips(metrics);
   return (
     <div
-      className="absolute right-3 top-3 z-30 flex max-w-[calc(100%-330px)] flex-wrap items-center divide-x divide-ot-border rounded-ot-md border border-ot-border bg-ot-bg shadow-ot-sm"
+      className="absolute left-3 right-3 top-14 z-30 flex flex-nowrap items-center divide-x divide-ot-border overflow-x-auto rounded-ot-md border border-ot-border bg-ot-bg shadow-ot-sm md:left-auto md:top-3 md:max-w-[calc(100%-330px)] md:flex-wrap"
       role="status"
       aria-label="Simulation results"
     >

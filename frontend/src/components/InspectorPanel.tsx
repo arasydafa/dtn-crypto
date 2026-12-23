@@ -22,7 +22,7 @@ export default function InspectorPanel({
   const title = bundle ? `Bundle ${bundle.bundle_id}` : `Bundle ${target.id}`;
 
   return (
-    <div className="absolute right-4 top-4 z-40 flex max-h-[calc(100%-2rem)] w-[340px] flex-col overflow-hidden rounded-ot-lg border border-ot-border bg-ot-bg shadow-ot-lg">
+    <div className="absolute right-3 top-[4.5rem] z-40 flex max-h-[calc(100%-9.5rem)] w-[min(340px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-ot-lg border border-ot-border bg-ot-bg shadow-ot-lg">
       <div className="flex flex-shrink-0 items-center justify-between border-b border-ot-border px-4 py-3.5">
         <h2 className="truncate text-sm font-semibold text-ot-text">{title}</h2>
         <Button variant="ghost" size="sm" onClick={onClose} icon={<X size={16} aria-hidden />} aria-label="Close inspector" />

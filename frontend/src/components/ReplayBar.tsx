@@ -56,12 +56,12 @@ export default function ReplayBar({ replay, total }: Props) {
         aria-valuetext={`${formatTime(replay.time)} of ${formatTime(replay.endTime)}`}
       />
 
-      <span className="w-[112px] flex-shrink-0 whitespace-nowrap text-center font-mono text-xs tabular-nums text-ot-muted">
+      <span className="w-[92px] flex-shrink-0 whitespace-nowrap text-center font-mono text-[11px] tabular-nums text-ot-muted sm:w-[112px] sm:text-xs">
         {formatTime(replay.time)} / {formatTime(replay.endTime)}
       </span>
 
       <select
-        className="h-8 flex-shrink-0 rounded-ot-sm border border-ot-border bg-ot-bg px-1.5 text-xs text-ot-text"
+        className="hidden h-8 flex-shrink-0 rounded-ot-sm border border-ot-border bg-ot-bg px-1.5 text-xs text-ot-text sm:block"
         value={replay.speed}
         onChange={(e) => replay.setSpeed(Number(e.target.value))}
         aria-label="Replay speed"

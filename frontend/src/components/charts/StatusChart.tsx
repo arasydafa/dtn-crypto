@@ -20,6 +20,7 @@ import {
 } from "chart.js";
 import type { MetricsResponse, SimulationEvent } from "../../types";
 import { Card } from "@omega-os/ui";
+import { chartTheme } from "./theme";
 
 Chart.register(DoughnutController, ArcElement, Legend);
 
@@ -42,6 +43,7 @@ interface Props {
  * - **Expired** (gray) — bundles that exceeded their TTL
  */
 export default function StatusChart({ metrics, events }: Props) {
+  const theme = chartTheme();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const chartRef = useRef<Chart | null>(null);
 
@@ -68,7 +70,7 @@ export default function StatusChart({ metrics, events }: Props) {
                         display: true,
                         position: "right",
                         labels: {
-                            color: "#8b90a0",
+                            color: theme.tick,
                             font: { size: 10 },
                             boxWidth: 10,
                             padding: 6,
@@ -81,6 +83,8 @@ export default function StatusChart({ metrics, events }: Props) {
         return () => {
             chart.destroy();
         };
+    // Built once per mount; MetricsPanel remounts the chart (via key) when the theme changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     /** Update chart data when metrics or events change. */

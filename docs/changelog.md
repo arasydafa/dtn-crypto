@@ -5,6 +5,9 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- README demo: replay GIF and dark/light screenshots (`docs/assets/`)
+- **Responsive UI**: below 768 px the sidebar is a drawer (closed by default, closes on Run), the header collapses to icons, the results strip scrolls horizontally under the toolbar, and the legend/speed selector are hidden; checked at 390 px and 768 px
+- **Node inspector is a docked side panel** (like the bundle inspector) instead of a blocking modal, so other nodes stay clickable
 - **UI/UX overhaul**: replay bar (play/pause, scrub, speed) to step through a finished run on the graph; always-visible results strip with security outcomes (tampering caught, forgeries rejected, policy breaches); scenarios first in the sidebar with payload/presets collapsed; graph auto-fits the canvas; readable role rings on the dark theme; first-run empty state; clearer event-log filters. Frontend unit tests (vitest) in CI
 - **Web UI controls** for the CP-ABE backend and simulated attacks (with a compromised-node slider), an Attack Activity panel, and ATTACK_* / rejection events in the event log
 - **Contact-trace import** (`--contact-trace`, ONE/CSV/table formats, `--trace-format`, `--trace-time-scale`) with a synthetic sample trace
@@ -25,6 +28,8 @@ All notable changes to the DTN Crypto Simulator project.
 - CP-ABE is documented as a simulation-only stand-in
 
 ### Fixed
+- Charts used dark-theme colours on the light theme (heavy black grid lines) and now follow the theme
+- d3-zoom exceptions (`Could not resolve relative length`) when the graph was fitted while the SVG had no layout
 - Frontend builds from a clean checkout: `@omega-os/ui` is vendored (`frontend/vendor/`) instead of pointing at a sibling folder, so `npm ci`, the Docker image and CI work; the 24 `no-explicit-any` lint errors in the graph are fixed and a frontend CI job lints and builds
 - Re-offering of rejected or swallowed bundles: a destination that discards a forged/tampered copy, or a blackhole that swallowed one, was offered the same bundle again and again during a contact (175k events for a 10-node run); nodes now remember refused (bundle, sender) pairs and swallowed bundles
 - `publish.yml` no longer publishes to PyPI on tags (the project is proprietary); it is manual and needs a typed confirmation
