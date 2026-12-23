@@ -229,8 +229,9 @@ export default function Sidebar({
                         })
                     }
                 >
-                    <option value="simulated">Simulated (fast, NOT secure)</option>
-                    <option value="bsw07">Real BSW07 (slow; ≤20 nodes, ≤1800 s, ≤2 msg/min)</option>
+                    <option value="simulated">Research simulation (fast, NOT secure)</option>
+                    <option value="bsw07">Real BSW07 · BLS12-381 (~120-bit, slow)</option>
+                    <option value="bsw07-bn254">Real BSW07 · BN254 (legacy ~100-bit, slow)</option>
                 </Select>
 
                 <Select

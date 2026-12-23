@@ -12,13 +12,15 @@ dtn-crypto provides layered cryptographic protection for DTN bundle payloads, co
 > Anyone holding the public parameters and a ciphertext can decrypt it, and a
 > user can edit their own attribute list. Do not use it to protect real data.
 >
-> For real access control use the **`bsw07` backend** (Bethencourt-Sahai-Waters
-> CP-ABE on BN128 pairings, `pip install "dtn-crypto[abe]"`,
-> `get_cpabe_service("bsw07")` or `--cpabe-backend bsw07`). It is enforced
-> cryptographically and collusion-resistant, but it is research-grade: CPA-secure
-> only, ~100-bit security (BN128), pure-Python and not constant-time, and slow
-> (about 0.04 s to encrypt and 0.4 s to decrypt per bundle). The RSA-OAEP +
-> AES-256-GCM layer is standard cryptography.
+> For real access control choose one of the **real backends** (Bethencourt-Sahai-Waters
+> CP-ABE, `pip install "dtn-crypto[abe]"`): **`bsw07`** on the BLS12-381 curve (about
+> 120-bit security) or **`bsw07-bn254`** on the legacy BN254 curve (about 100-bit); use
+> `get_cpabe_service("bsw07")` or `--cpabe-backend bsw07`. They are enforced
+> cryptographically and collusion-resistant, but research-grade: CPA-secure only,
+> pure-Python and not constant-time, and slow (about 0.05 s to encrypt and 0.3 s to
+> decrypt per bundle). So there are two modes: the fast **research simulation** for large
+> experiments, and the **real** scheme when the access control itself is what you study.
+> The RSA-OAEP + AES-256-GCM layer is standard cryptography.
 
 ---
 
@@ -386,14 +388,19 @@ Node ids are `node-0` … `node-<N-1>`. Contacts after the simulation duration a
 
 ### Real Contact Traces
 
-Evaluate routing on real encounters instead of random contacts. `--contact-trace` accepts ONE connectivity events (`<time> CONN <a> <b> up|down`), CSV, or whitespace tables (`node_a node_b start end`, as in the Haggle/Infocom/CRAWDAD contact datasets). Hosts become `node-0`…`node-N-1` (sorted, numerically when all ids are numbers) and times are shifted to start at 0.
+Evaluate routing on real encounters instead of random contacts. `--contact-trace` accepts ONE connectivity events (`<time> CONN <a> <b> up|down`), CSV, whitespace tables (`node_a node_b start end`, as in the Haggle/Infocom/CRAWDAD contact datasets) and per-slot snapshots (`t a b`, as in the SocioPatterns datasets; consecutive slots are merged into contacts). `.gz` files are read directly. Hosts become `node-0`…`node-N-1` (sorted, numerically when all ids are numbers) and times are shifted to start at 0.
 
 ```bash
 python run_simulation.py --contact-trace scenarios/sample_trace_one.txt --duration 7200 --compare --runs 10
 python run_simulation.py --contact-trace haggle.txt --trace-format table --trace-time-scale 1 ...
 ```
 
-`scenarios/sample_trace_one.txt` is a small **synthetic** trace (two communities, 8 hosts) for trying the feature; it is not a real dataset. With a fixed trace, `--runs` varies only the message workload (seeds), so the confidence intervals reflect workload variability, not mobility variability; use several traces to capture that. Details are in [docs/simulator/scenarios.md](docs/simulator/scenarios.md).
+`scenarios/sample_trace_one.txt` is a small **synthetic** trace (two communities, 8 hosts) for trying the feature; it is not a real dataset. For a **real** one run `python scripts/fetch_real_traces.py`, which downloads the SocioPatterns *Hypertext 2009* face-to-face contacts (113 attendees, 59 h, 20 s resolution, 9,865 contacts) into the git-ignored `data/` folder; that dataset is third-party (CC BY-NC-SA 3.0, non-commercial, please cite Isella et al., J. Theor. Biol. 2011) and is deliberately not stored in this repository:
+
+```bash
+python run_simulation.py --contact-trace data/ht2009_contact_list.dat.gz --duration 86400 --compare
+```
+ With a fixed trace, `--runs` varies only the message workload (seeds), so the confidence intervals reflect workload variability, not mobility variability; use several traces to capture that. Details are in [docs/simulator/scenarios.md](docs/simulator/scenarios.md).
 
 ### Custom Configuration
 

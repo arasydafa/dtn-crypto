@@ -37,10 +37,11 @@ class SimulationConfig(BaseModel):
     enable_pcap: bool = Field(default=False)
     cpabe_backend: str = Field(
         default="simulated",
-        pattern="^(simulated|bsw07)$",
+        pattern="^(simulated|bsw07|bsw07-bn254)$",
         description=(
             "CP-ABE implementation. 'simulated' is a fast stand-in that is NOT secure; "
-            "'bsw07' is real CP-ABE but slow (limited to small runs)."
+            "'bsw07' is real CP-ABE on BLS12-381 and 'bsw07-bn254' on the legacy BN254 "
+            "curve; both are slow (limited to small runs)."
         ),
     )
     attack: str | None = Field(
@@ -58,12 +59,14 @@ class SimulationConfig(BaseModel):
     @model_validator(mode="after")
     def _check_real_abe_limits(self) -> SimulationConfig:
         """The real CP-ABE backend is ~100x slower: allow it only for small runs."""
-        if self.cpabe_backend == "bsw07":
+        if self.cpabe_backend.startswith("bsw07"):
             if find_spec("py_ecc") is None:
-                raise ValueError("cpabe_backend 'bsw07' is not installed on this server")
+                raise ValueError(
+                    f"cpabe_backend '{self.cpabe_backend}' is not installed on this server"
+                )
             if self.nodes > 20 or self.duration > 1800 or self.message_rate > 2.0:
                 raise ValueError(
-                    "cpabe_backend 'bsw07' is limited to nodes <= 20, duration <= 1800 "
+                    f"cpabe_backend '{self.cpabe_backend}' is limited to nodes <= 20, duration <= 1800 "
                     "and message_rate <= 2.0"
                 )
         return self

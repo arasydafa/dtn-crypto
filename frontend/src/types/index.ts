@@ -52,9 +52,10 @@ export interface SimulationConfig {
 
     /**
      * CP-ABE implementation. `"simulated"` (default) is a fast stand-in that is NOT secure;
-     * `"bsw07"` is real pairing-based CP-ABE (slow: the server limits it to small runs).
+     * `"bsw07"` is real pairing-based CP-ABE on BLS12-381 (~120-bit) and `"bsw07-bn254"` the
+     * same scheme on the legacy BN254 curve (~100-bit); both are slow, so the server limits them to small runs.
      */
-    cpabe_backend?: "simulated" | "bsw07";
+    cpabe_backend?: "simulated" | "bsw07" | "bsw07-bn254";
 
     /** Compromise some nodes with this attack; omit or `null` for an honest network. */
     attack?: "blackhole" | "tamper" | "forge" | "insider" | null;

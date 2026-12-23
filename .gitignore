@@ -63,3 +63,6 @@ site/
 
 # Qoder
 .qoder/
+
+# Third-party real-world traces fetched by scripts/fetch_real_traces.py (licensed separately)
+data/

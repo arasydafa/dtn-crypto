@@ -489,9 +489,19 @@ class TestCpabeBackendField:
 
     def test_real_backend_is_limited_to_small_runs(self) -> None:
         pytest.importorskip("py_ecc")
-        for extra in ({"nodes": 30}, {"duration": 3600}, {"message_rate": 5.0}):
-            resp = client.post("/simulate", json={"cpabe_backend": "bsw07", **extra})
-            assert resp.status_code == 422, extra
+        for backend in ("bsw07", "bsw07-bn254"):
+            for extra in ({"nodes": 30}, {"duration": 3600}, {"message_rate": 5.0}):
+                resp = client.post("/simulate", json={"cpabe_backend": backend, **extra})
+                assert resp.status_code == 422, (backend, extra)
+
+    def test_both_real_curves_run_small_simulations(self) -> None:
+        pytest.importorskip("py_ecc")
+        for backend in ("bsw07", "bsw07-bn254"):
+            resp = client.post(
+                "/simulate",
+                json={"cpabe_backend": backend, "nodes": 4, "duration": 300, "message_rate": 1.0},
+            )
+            assert resp.status_code == 200, backend
 
     def test_real_backend_small_run_works(self) -> None:
         pytest.importorskip("py_ecc")

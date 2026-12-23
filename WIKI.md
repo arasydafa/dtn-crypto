@@ -137,7 +137,7 @@ plaintext = hybrid_decrypt(ciphertext, priv_key)
 
 ### CP-ABE (Ciphertext-Policy Attribute-Based Encryption)
 
-> **Default backend is a simulation-only stand-in.** The default `simulated` CP-ABE mimics the interface and access-control behaviour but is not pairing-based and does not cryptographically enforce policies (the policy key derives from public parameters, and attribute lists are checked by ordinary code). Do not use it to protect real data. The optional `bsw07` backend (`get_cpabe_service("bsw07")`, `--cpabe-backend bsw07`) is real Bethencourt-Sahai-Waters CP-ABE with cryptographic enforcement and collusion resistance, at roughly 100x the cost; see `docs/crypto/cp-abe.md`.
+> **Default backend is a simulation-only stand-in.** The default `simulated` CP-ABE mimics the interface and access-control behaviour but is not pairing-based and does not cryptographically enforce policies (the policy key derives from public parameters, and attribute lists are checked by ordinary code). Do not use it to protect real data. The optional real backends (`bsw07` on BLS12-381 ~120-bit, `bsw07-bn254` on the legacy curve ~100-bit; `get_cpabe_service("bsw07")`, `--cpabe-backend bsw07`) are real Bethencourt-Sahai-Waters CP-ABE with cryptographic enforcement and collusion resistance, at roughly 100x the cost; see `docs/crypto/cp-abe.md`.
 
 The inner encryption layer enforces access policies based on user attributes:
 

@@ -8,13 +8,15 @@
 > Anyone holding the public parameters and a ciphertext can decrypt it, and a
 > user can edit their own attribute list. Do not use it to protect real data.
 >
-> For real access control use the **`bsw07` backend** (Bethencourt-Sahai-Waters
-> CP-ABE on BN128 pairings, `pip install "dtn-crypto[abe]"`,
-> `get_cpabe_service("bsw07")` or `--cpabe-backend bsw07`). It is enforced
-> cryptographically and collusion-resistant, but it is research-grade: CPA-secure
-> only, ~100-bit security (BN128), pure-Python and not constant-time, and slow
-> (about 0.04 s to encrypt and 0.4 s to decrypt per bundle). The RSA-OAEP +
-> AES-256-GCM layer is standard cryptography.
+> For real access control choose one of the **real backends** (Bethencourt-Sahai-Waters
+> CP-ABE, `pip install "dtn-crypto[abe]"`): **`bsw07`** on the BLS12-381 curve (about
+> 120-bit security) or **`bsw07-bn254`** on the legacy BN254 curve (about 100-bit); use
+> `get_cpabe_service("bsw07")` or `--cpabe-backend bsw07`. They are enforced
+> cryptographically and collusion-resistant, but research-grade: CPA-secure only,
+> pure-Python and not constant-time, and slow (about 0.05 s to encrypt and 0.3 s to
+> decrypt per bundle). So there are two modes: the fast **research simulation** for large
+> experiments, and the **real** scheme when the access control itself is what you study.
+> The RSA-OAEP + AES-256-GCM layer is standard cryptography.
 
 ## Overview
 
@@ -95,26 +97,28 @@ Check if attributes satisfy a policy without decrypting.
 
 ## Choosing a backend
 
-| | `simulated` (default) | `bsw07` |
-|---|---|---|
-| Policy enforcement | Plain attribute check — **not cryptographic** | Cryptographic (pairing-based) |
-| Collusion resistance | No | Yes (per-user randomness) |
-| Anyone with public params can decrypt | **Yes** | No |
-| Cost per bundle (measured, 8-node disaster run) | encrypt 0.04 ms, decrypt 0.5 ms | encrypt ~39 ms, decrypt ~370 ms |
-| Dependency | none | `py_ecc` (`pip install "dtn-crypto[abe]"`) |
+| | `simulated` (default) | `bsw07` | `bsw07-bn254` |
+|---|---|---|---|
+| Purpose | Fast **research simulation** | **Real** CP-ABE | Real CP-ABE, legacy curve |
+| Policy enforcement | Plain attribute check — **not cryptographic** | Cryptographic (pairing-based) | Cryptographic (pairing-based) |
+| Collusion resistance | No | Yes (per-user randomness) | Yes |
+| Anyone with public params can decrypt | **Yes** | No | No |
+| Security level | none | ~120-bit (BLS12-381) | ~100-bit (BN254) |
+| Cost per bundle (measured, identical 8-node run) | encrypt 0.4 ms, decrypt 0.4 ms | encrypt ~54 ms, decrypt ~279 ms | encrypt ~39 ms, decrypt ~370 ms |
+| Dependency | none | `py_ecc` (`pip install "dtn-crypto[abe]"`) | `py_ecc` |
 
 ```python
 from dtn_crypto import Policy, get_cpabe_service
 
-abe = get_cpabe_service("bsw07")  # or "simulated"
+abe = get_cpabe_service("bsw07")  # or "bsw07-bn254", or "simulated" for fast research runs
 mk, pp = abe.setup()
 key = abe.keygen(mk, pp, ["role:doctor", "dept:er"])
 ct = abe.encrypt(b"patient data", pp, Policy("role:doctor AND dept:er"))
 abe.decrypt(ct, key, pp)
 ```
 
-Simulator: `python run_simulation.py --cpabe-backend bsw07 ...`, or `"cpabe_backend": "bsw07"` in the API (limited to `nodes <= 20`, `duration <= 1800`, `message_rate <= 2`).
+Simulator: `python run_simulation.py --cpabe-backend bsw07 ...` (or `bsw07-bn254`, `simulated`), or `"cpabe_backend": "bsw07"` in the API (limited to `nodes <= 20`, `duration <= 1800`, `message_rate <= 2`).
 
 ### How BSW07 is implemented
 
-Bethencourt-Sahai-Waters (IEEE S&P 2007) adapted to the asymmetric BN128 pairing. Policies are AND/OR trees (AND binds tighter than OR) enforced by Shamir secret sharing in the exponent; each user key is blinded by fresh randomness `r`, so two users cannot pool their keys. The pairing result is turned into an AES-256-GCM session key with HKDF, so payloads of any size work; the policy is authenticated as associated data. Deserialized curve points are validated (on-curve, and G2 subgroup membership). Not supported: attribute revocation, multiple authorities, chosen-ciphertext security.
+Bethencourt-Sahai-Waters (IEEE S&P 2007) adapted to an asymmetric (type-3) pairing, on BLS12-381 by default or on BN254 (`alt_bn128`). Policies are AND/OR trees (AND binds tighter than OR) enforced by Shamir secret sharing in the exponent; each user key is blinded by fresh randomness `r`, so two users cannot pool their keys. The pairing result is turned into an AES-256-GCM session key with HKDF, so payloads of any size work; the curve and the policy are authenticated as associated data. Every serialized key, parameter set and ciphertext starts with a curve id byte, so material from the other curve is rejected with a clear error. Deserialized curve points are validated: on-curve, G2 subgroup membership, and (BLS12-381, whose G1 has a large cofactor) G1 subgroup membership; hashing attributes to G1 clears the cofactor. Not supported: attribute revocation, multiple authorities, chosen-ciphertext security. BN254's security was lowered to roughly 100 bits by number-field-sieve advances, which is why BLS12-381 is the default for the real backend.

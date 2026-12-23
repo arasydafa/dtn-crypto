@@ -95,12 +95,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--cpabe-backend",
         type=str,
-        choices=["simulated", "bsw07"],
+        choices=["simulated", "bsw07", "bsw07-bn254"],
         default="simulated",
         help=(
-            "CP-ABE implementation: 'simulated' is a fast stand-in that is NOT secure; "
-            "'bsw07' is real pairing-based CP-ABE (needs 'pip install dtn-crypto[abe]'; "
-            "about 0.5 s per decryption, so use small runs)"
+            "CP-ABE implementation. 'simulated' (default) is a fast research stand-in that "
+            "is NOT secure. 'bsw07' is real pairing-based CP-ABE on BLS12-381 (~120-bit) and "
+            "'bsw07-bn254' the same scheme on the legacy BN254 curve (~100-bit); the real "
+            "ones need 'pip install dtn-crypto[abe]' and take ~0.5 s per decryption, so "
+            "use small runs"
         ),
     )
     parser.add_argument(
@@ -115,9 +117,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--trace-format",
         type=str,
-        choices=["auto", "one", "csv", "table"],
+        choices=["auto", "one", "csv", "table", "snapshots"],
         default="auto",
-        help="Format of --contact-trace (default: detect)",
+        help=(
+            "Format of --contact-trace (default: detect; 3-column 't a b' files are "
+            "'snapshots', as in the SocioPatterns datasets)"
+        ),
+    )
+    parser.add_argument(
+        "--trace-resolution",
+        type=float,
+        default=20.0,
+        help="Slot length in seconds for the 'snapshots' trace format (default: 20)",
     )
     parser.add_argument(
         "--trace-time-scale",
@@ -268,7 +279,10 @@ def build_config(args: argparse.Namespace) -> dict | None:
         raise ValueError("--contact-plan and --contact-trace are mutually exclusive")
     if args.contact_trace:
         trace = load_contact_trace(
-            args.contact_trace, fmt=args.trace_format, scale=args.trace_time_scale
+            args.contact_trace,
+            fmt=args.trace_format,
+            scale=args.trace_time_scale,
+            resolution=args.trace_resolution,
         )
         print(
             f"Loaded {len(trace.entries)} contacts between {trace.num_nodes} hosts "

@@ -5,13 +5,13 @@
 # Dependencies: cryptography, py_ecc (install with: pip install "dtn-crypto[abe]")
 # Usage:
 #   from dtn_crypto.cpabe import get_cpabe_service
-#   service = get_cpabe_service("bsw07")          # same interface as CPABEService
+#   service = get_cpabe_service("bsw07")          # BLS12-381 (~120-bit); "bsw07-bn254" is the legacy curve
 #   mk, pp = service.setup()
 #   key = service.keygen(mk, pp, ["role:doctor", "dept:er"])
 #   ct = service.encrypt(b"data", pp, Policy("role:doctor AND dept:er"))
 #   pt = service.decrypt(ct, key, pp)
 
-"""Bethencourt-Sahai-Waters ciphertext-policy ABE on the BN128 pairing curve.
+"""Bethencourt-Sahai-Waters ciphertext-policy ABE on a pairing-friendly curve.
 
 This is a *real* CP-ABE construction (BSW07, "Ciphertext-Policy Attribute-Based
 Encryption", IEEE S&P 2007), adapted to an asymmetric (type-3) pairing
@@ -20,30 +20,41 @@ Shamir secret sharing in the exponent; per-user randomness makes keys
 collusion-resistant. A random session key is derived (HKDF) from a GT element
 and used with AES-256-GCM, so the payload can be arbitrarily large.
 
+Two curves are available, selected by name:
+
+* ``bls12-381`` (default): about 120-bit security.
+* ``bn254`` (``alt_bn128``): the legacy curve. Advances in number-field-sieve attacks
+  lowered its security to roughly 100 bits; kept for comparison and compatibility.
+
 Limitations — read before relying on it:
 
 * BSW07 is only secure against *chosen-plaintext* attacks in the generic-group
   model; a CCA-secure scheme would need a transform (the AES-GCM layer
   authenticates the payload, but not the ABE components).
-* BN128 (alt_bn128) offers roughly 100 bits of security today, not 128.
 * ``py_ecc`` is a pure-Python reference implementation: it is **not
-  constant-time** and is slow (about 0.2 s per decryption leaf). Use this
+  constant-time** and is slow (a fraction of a second per decryption). Use this
   backend for research and small simulations, not for protecting production
   data against side-channel adversaries.
+* Hashing attributes to G1 uses try-and-increment with cofactor clearing, not
+  the constant-time RFC 9380 map.
 * There is no attribute revocation and a single trusted key authority.
 
 The serialized containers reuse :class:`CPABEMasterKey`, :class:`CPABEPublicParams`,
 :class:`CPABEUserKey` and :class:`CPABECiphertext`, storing group elements in
-their byte fields.
+their byte fields. Every serialized blob starts with a one-byte curve id so a
+key or ciphertext from the other curve is rejected with a clear error.
 """
 
 from __future__ import annotations
 
+import importlib
 import os
 import re
 import secrets
 from dataclasses import dataclass
+from functools import cache, lru_cache
 from hashlib import sha256
+from typing import Any
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
@@ -51,25 +62,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 try:
-    from py_ecc.optimized_bn128 import (
-        FQ,
-        FQ2,
-        FQ12,
-        G1,
-        G2,
-        add,
-        b,
-        b2,
-        curve_order,
-        field_modulus,
-        final_exponentiate,
-        is_inf,
-        is_on_curve,
-        multiply,
-        neg,
-        normalize,
-        pairing,
-    )
+    import py_ecc  # noqa: F401
 except ImportError as exc:  # pragma: no cover - exercised only without the extra
     raise ImportError(
         "The BSW07 CP-ABE backend needs py_ecc. Install it with: pip install 'dtn-crypto[abe]'"
@@ -85,97 +78,145 @@ from .cpabe import (
     PolicyParseError,
 )
 
-_P = field_modulus
-_R = curve_order  # prime order of G1, G2 and GT (the "Zp" of the scheme)
-_G1_LEN = 64
-_G2_LEN = 128
-_GT_LEN = 12 * 32
-_HKDF_INFO = b"dtn-crypto bsw07 session key v1"
+_SCALAR_LEN = 32
+_HKDF_INFO = b"dtn-crypto bsw07 session key v2"
 _H2C_DOMAIN = b"dtn-crypto-bsw07-H1:"
 _ATTR_RE = re.compile(r"^\w+:\w+$")
 
+DEFAULT_CURVE = "bls12-381"
+CURVE_NAMES = ("bls12-381", "bn254")
+
 # ---------------------------------------------------------------------------
-# Group element (de)serialization — with validation of untrusted input
+# Curve abstraction: group element (de)serialization with validation of untrusted input
 # ---------------------------------------------------------------------------
 
 
-def _int_bytes(value: int) -> bytes:
-    return int(value).to_bytes(32, "big")
+class _Curve:
+    """The py_ecc functions and encodings of one pairing curve."""
+
+    def __init__(self, name: str, module: str, curve_id: int, g1_cofactor: int) -> None:
+        self.name = name
+        self.id = curve_id
+        m: Any = importlib.import_module(module)
+        self.m = m
+        self.p: int = m.field_modulus
+        self.r: int = m.curve_order  # prime order of G1, G2 and GT (the "Zp" of the scheme)
+        self.h1 = g1_cofactor
+        self.fq_len = (self.p.bit_length() + 7) // 8
+        self.g1_len = 2 * self.fq_len
+        self.g2_len = 4 * self.fq_len
+        self.gt_len = 12 * self.fq_len
+        self.g1_gen, self.g2_gen = m.G1, m.G2
+        # Elements are cached per attribute: hashing needs a square root and a cofactor multiplication.
+        self.hash_to_g1 = lru_cache(maxsize=1024)(self._hash_to_g1)
+
+    # -- encoding ---------------------------------------------------------
+
+    def _fq(self, value: int) -> bytes:
+        return int(value).to_bytes(self.fq_len, "big")
+
+    @staticmethod
+    def _coeff(c: object) -> int:
+        return int(getattr(c, "n", c))  # type: ignore[call-overload]
+
+    def g1_to_bytes(self, point: tuple) -> bytes:  # type: ignore[type-arg]
+        x, y = self.m.normalize(point)
+        return self._fq(x.n) + self._fq(y.n)
+
+    def g1_from_bytes(self, data: bytes) -> tuple:  # type: ignore[type-arg]
+        if len(data) != self.g1_len:
+            raise ValueError("bad G1 element length")
+        x = int.from_bytes(data[: self.fq_len], "big")
+        y = int.from_bytes(data[self.fq_len :], "big")
+        if x >= self.p or y >= self.p:
+            raise ValueError("G1 coordinate out of range")
+        point = (self.m.FQ(x), self.m.FQ(y), self.m.FQ.one())
+        if not self.m.is_on_curve(point, self.m.b):
+            raise ValueError("G1 point not on curve")
+        if self.h1 != 1 and not self.m.is_inf(self.m.multiply(point, self.r)):
+            raise ValueError("G1 point not in the prime-order subgroup")
+        return point
+
+    def g2_to_bytes(self, point: tuple) -> bytes:  # type: ignore[type-arg]
+        x, y = self.m.normalize(point)
+        return b"".join(self._fq(self._coeff(c)) for c in (*x.coeffs, *y.coeffs))
+
+    def g2_from_bytes(self, data: bytes) -> tuple:  # type: ignore[type-arg]
+        if len(data) != self.g2_len:
+            raise ValueError("bad G2 element length")
+        n = self.fq_len
+        ints = [int.from_bytes(data[i : i + n], "big") for i in range(0, self.g2_len, n)]
+        if any(v >= self.p for v in ints):
+            raise ValueError("G2 coordinate out of range")
+        point = (self.m.FQ2(ints[:2]), self.m.FQ2(ints[2:]), self.m.FQ2.one())
+        if not self.m.is_on_curve(point, self.m.b2):
+            raise ValueError("G2 point not on curve")
+        if not self.m.is_inf(self.m.multiply(point, self.r)):  # G2 has a cofactor on both curves
+            raise ValueError("G2 point not in the prime-order subgroup")
+        return point
+
+    def gt_to_bytes(self, element: object) -> bytes:
+        return b"".join(self._fq(self._coeff(c)) for c in element.coeffs)  # type: ignore[attr-defined]
+
+    def gt_from_bytes(self, data: bytes) -> Any:
+        if len(data) != self.gt_len:
+            raise ValueError("bad GT element length")
+        n = self.fq_len
+        return self.m.FQ12(
+            [int.from_bytes(data[i : i + n], "big") for i in range(0, self.gt_len, n)]
+        )
+
+    # -- hashing / randomness / KDF ------------------------------------------
+
+    def _hash_to_g1(self, attribute: str) -> tuple:  # type: ignore[type-arg]
+        """Hash an attribute to G1: try-and-increment, then clear the cofactor."""
+        counter = 0
+        while True:
+            seed = (
+                _H2C_DOMAIN
+                + self.name.encode()
+                + attribute.encode("utf-8")
+                + counter.to_bytes(4, "big")
+            )
+            # 512 bits of hash output reduced mod p keep the bias negligible for p up to 381 bits.
+            x = (
+                int.from_bytes(
+                    sha256(seed + b"\x00").digest() + sha256(seed + b"\x01").digest(), "big"
+                )
+                % self.p
+            )
+            rhs = (pow(x, 3, self.p) + int(self.m.b.n)) % self.p
+            y = pow(rhs, (self.p + 1) // 4, self.p)  # p = 3 (mod 4) on both curves
+            if y * y % self.p == rhs:
+                if y & 1:  # canonical sign so the map is deterministic
+                    y = self.p - y
+                point = (self.m.FQ(x), self.m.FQ(y), self.m.FQ.one())
+                if self.h1 != 1:
+                    point = self.m.multiply(point, self.h1)
+                    if self.m.is_inf(point):
+                        counter += 1
+                        continue
+                return point
+            counter += 1
+
+    def rand_scalar(self) -> int:
+        return 1 + secrets.randbelow(self.r - 1)
+
+    def derive_key(self, gt_element: object) -> bytes:
+        return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_HKDF_INFO).derive(
+            self.gt_to_bytes(gt_element)
+        )
 
 
-def _coeff(c: object) -> int:
-    return int(getattr(c, "n", c))  # type: ignore[call-overload]
-
-
-def _g1_to_bytes(point: tuple) -> bytes:  # type: ignore[type-arg]
-    x, y = normalize(point)
-    return _int_bytes(x.n) + _int_bytes(y.n)
-
-
-def _g1_from_bytes(data: bytes) -> tuple:  # type: ignore[type-arg]
-    if len(data) != _G1_LEN:
-        raise ValueError("bad G1 element length")
-    x, y = int.from_bytes(data[:32], "big"), int.from_bytes(data[32:], "big")
-    if x >= _P or y >= _P:
-        raise ValueError("G1 coordinate out of range")
-    point = (FQ(x), FQ(y), FQ.one())
-    if not is_on_curve(point, b):  # G1 has cofactor 1: on-curve implies in-group
-        raise ValueError("G1 point not on curve")
-    return point
-
-
-def _g2_to_bytes(point: tuple) -> bytes:  # type: ignore[type-arg]
-    x, y = normalize(point)
-    return b"".join(_int_bytes(_coeff(c)) for c in (*x.coeffs, *y.coeffs))
-
-
-def _g2_from_bytes(data: bytes) -> tuple:  # type: ignore[type-arg]
-    if len(data) != _G2_LEN:
-        raise ValueError("bad G2 element length")
-    ints = [int.from_bytes(data[i : i + 32], "big") for i in range(0, _G2_LEN, 32)]
-    if any(v >= _P for v in ints):
-        raise ValueError("G2 coordinate out of range")
-    point = (FQ2(ints[:2]), FQ2(ints[2:]), FQ2.one())
-    if not is_on_curve(point, b2):
-        raise ValueError("G2 point not on curve")
-    if not is_inf(multiply(point, _R)):  # G2 has a cofactor: check subgroup membership
-        raise ValueError("G2 point not in the prime-order subgroup")
-    return point
-
-
-def _gt_to_bytes(element: object) -> bytes:
-    return b"".join(_int_bytes(_coeff(c)) for c in element.coeffs)  # type: ignore[attr-defined]
-
-
-def _gt_from_bytes(data: bytes) -> FQ12:
-    if len(data) != _GT_LEN:
-        raise ValueError("bad GT element length")
-    return FQ12([int.from_bytes(data[i : i + 32], "big") for i in range(0, _GT_LEN, 32)])
-
-
-def _hash_to_g1(attribute: str) -> tuple:  # type: ignore[type-arg]
-    """Hash an attribute string to G1 (try-and-increment; G1 has cofactor 1)."""
-    counter = 0
-    while True:
-        digest = sha256(_H2C_DOMAIN + attribute.encode("utf-8") + counter.to_bytes(4, "big"))
-        x = int.from_bytes(digest.digest(), "big") % _P
-        rhs = (pow(x, 3, _P) + 3) % _P
-        y = pow(rhs, (_P + 1) // 4, _P)  # p = 3 (mod 4)
-        if y * y % _P == rhs:
-            if y & 1:  # canonical sign so the map is deterministic
-                y = _P - y
-            return (FQ(x), FQ(y), FQ.one())
-        counter += 1
-
-
-def _rand_scalar() -> int:
-    return 1 + secrets.randbelow(_R - 1)
-
-
-def _derive_key(gt_element: object) -> bytes:
-    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_HKDF_INFO).derive(
-        _gt_to_bytes(gt_element)
-    )
+@cache
+def _get_curve(name: str) -> _Curve:
+    if name == "bls12-381":
+        return _Curve(
+            "bls12-381", "py_ecc.optimized_bls12_381", 2, 0x396C8C005555E1568C00AAAB0000AAAB
+        )
+    if name == "bn254":
+        return _Curve("bn254", "py_ecc.optimized_bn128", 1, 1)
+    raise ValueError(f"Unknown curve '{name}'. Available: {', '.join(CURVE_NAMES)}")
 
 
 # ---------------------------------------------------------------------------
@@ -277,26 +318,26 @@ def _satisfied(node: _Leaf | _Gate, attributes: set[str]) -> bool:
     return sum(_satisfied(c, attributes) for c in node.children) >= node.threshold
 
 
-def _share_secret(node: _Leaf | _Gate, secret: int, shares: dict[int, int]) -> None:
+def _share_secret(node: _Leaf | _Gate, secret: int, shares: dict[int, int], r: int) -> None:
     """Shamir-share ``secret`` down the tree; leaf shares land in ``shares``."""
     if isinstance(node, _Leaf):
         shares[node.index] = secret
         return
-    coefficients = [secret] + [secrets.randbelow(_R) for _ in range(node.threshold - 1)]
+    coefficients = [secret] + [secrets.randbelow(r) for _ in range(node.threshold - 1)]
     for i, child in enumerate(node.children, start=1):
         value = 0
         for power, coeff in enumerate(coefficients):
-            value = (value + coeff * pow(i, power, _R)) % _R
-        _share_secret(child, value, shares)
+            value = (value + coeff * pow(i, power, r)) % r
+        _share_secret(child, value, shares, r)
 
 
-def _lagrange_at_zero(i: int, indices: list[int]) -> int:
+def _lagrange_at_zero(i: int, indices: list[int], r: int) -> int:
     numerator, denominator = 1, 1
     for j in indices:
         if j != i:
-            numerator = numerator * (-j) % _R
-            denominator = denominator * (i - j) % _R
-    return numerator * pow(denominator, -1, _R) % _R
+            numerator = numerator * (-j) % r
+            denominator = denominator * (i - j) % r
+    return numerator * pow(denominator, -1, r) % r
 
 
 # ---------------------------------------------------------------------------
@@ -307,6 +348,9 @@ def _lagrange_at_zero(i: int, indices: list[int]) -> int:
 class BSW07CPABEService:
     """Pairing-based CP-ABE with the same interface as :class:`CPABEService`.
 
+    Args:
+        curve: ``"bls12-381"`` (default, ~120-bit) or ``"bn254"`` (legacy, ~100-bit).
+
     Example:
         >>> service = BSW07CPABEService()
         >>> mk, pp = service.setup()
@@ -315,6 +359,12 @@ class BSW07CPABEService:
         >>> service.decrypt(ct, key, pp)
         b'secret'
     """
+
+    def __init__(self, curve: str = DEFAULT_CURVE) -> None:
+        self._c = _get_curve(curve)
+        self.curve = curve
+
+    # -- setup ---------------------------------------------------------------
 
     def setup(self, key_id: str | None = None) -> tuple[CPABEMasterKey, CPABEPublicParams]:
         """Generate the master key and public parameters.
@@ -325,21 +375,32 @@ class BSW07CPABEService:
         Returns:
             ``(master_key, public_params)``. The master key holds ``beta`` and
             ``g2^alpha``; the public parameters hold ``g1^beta`` and
-            ``e(g1, g2)^alpha``.
+            ``e(g1, g2)^alpha``. Both start with the curve id byte.
         """
+        c, m = self._c, self._c.m
         if key_id is None:
             key_id = os.urandom(8).hex()
-        alpha, beta = _rand_scalar(), _rand_scalar()
-        g2_alpha = multiply(G2, alpha)
-        h1 = multiply(G1, beta)
-        egg_alpha = final_exponentiate(pairing(G2, G1, final_exponentiate=False)) ** alpha
+        alpha, beta = c.rand_scalar(), c.rand_scalar()
+        g2_alpha = m.multiply(c.g2_gen, alpha)
+        h1 = m.multiply(c.g1_gen, beta)
+        egg_alpha = (
+            m.final_exponentiate(m.pairing(c.g2_gen, c.g1_gen, final_exponentiate=False)) ** alpha
+        )
+        tag = bytes([c.id])
         master = CPABEMasterKey(
-            master_secret=_int_bytes(beta) + _g2_to_bytes(g2_alpha), key_id=key_id
+            master_secret=tag + beta.to_bytes(_SCALAR_LEN, "big") + c.g2_to_bytes(g2_alpha),
+            key_id=key_id,
         )
         public = CPABEPublicParams(
-            public_seed=_g1_to_bytes(h1) + _gt_to_bytes(egg_alpha), key_id=key_id
+            public_seed=tag + c.g1_to_bytes(h1) + c.gt_to_bytes(egg_alpha), key_id=key_id
         )
         return master, public
+
+    def _check_curve(self, blob: bytes, what: str) -> None:
+        if not blob or blob[0] != self._c.id:
+            raise ValueError(f"{what}: wrong curve (this service uses {self.curve})")
+
+    # -- keygen ---------------------------------------------------------------
 
     def keygen(
         self,
@@ -357,12 +418,14 @@ class BSW07CPABEService:
             user_id: Optional user identifier.
 
         Returns:
-            A key whose ``key_material`` is ``D || (D_j || D'_j) for each
+            A key whose ``key_material`` is ``curve id || D || (D_j || D'_j) for each
             attribute`` in the order of the (sorted) ``attributes`` list.
 
         Raises:
-            ValueError: If the attribute list is empty or an attribute is malformed.
+            ValueError: If the attribute list is empty, an attribute is malformed, or the
+                keys belong to a different curve or system.
         """
+        c, m = self._c, self._c.m
         if not attributes:
             raise ValueError("Attributes list must not be empty.")
         normalized = sorted({a.strip().lower() for a in attributes})
@@ -371,28 +434,32 @@ class BSW07CPABEService:
                 raise ValueError(f"Invalid attribute format: '{attribute}'. Expected 'key:value'.")
         if master_key.key_id != public_params.key_id:
             raise ValueError("Master key and public parameters belong to different systems.")
+        self._check_curve(master_key.master_secret, "The master key")
         if user_id is None:
             user_id = os.urandom(8).hex()
 
-        beta = int.from_bytes(master_key.master_secret[:32], "big")
-        g2_alpha = _g2_from_bytes(master_key.master_secret[32:])
-        r = _rand_scalar()
+        secret = master_key.master_secret[1:]
+        beta = int.from_bytes(secret[:_SCALAR_LEN], "big")
+        g2_alpha = c.g2_from_bytes(secret[_SCALAR_LEN:])
+        r = c.rand_scalar()
         # D = g2^((alpha + r) / beta)
-        d = multiply(add(g2_alpha, multiply(G2, r)), pow(beta, -1, _R))
-        g1_r = multiply(G1, r)
+        d = m.multiply(m.add(g2_alpha, m.multiply(c.g2_gen, r)), pow(beta, -1, c.r))
+        g1_r = m.multiply(c.g1_gen, r)
 
-        parts = [_g2_to_bytes(d)]
+        parts = [bytes([c.id]), c.g2_to_bytes(d)]
         for attribute in normalized:
-            r_j = _rand_scalar()
-            d_j = add(g1_r, multiply(_hash_to_g1(attribute), r_j))  # g1^r * H(j)^r_j
-            d_j_prime = multiply(G2, r_j)  # g2^r_j
-            parts += [_g1_to_bytes(d_j), _g2_to_bytes(d_j_prime)]
+            r_j = c.rand_scalar()
+            d_j = m.add(g1_r, m.multiply(c.hash_to_g1(attribute), r_j))  # g1^r * H(j)^r_j
+            d_j_prime = m.multiply(c.g2_gen, r_j)  # g2^r_j
+            parts += [c.g1_to_bytes(d_j), c.g2_to_bytes(d_j_prime)]
         return CPABEUserKey(
             user_id=user_id,
             attributes=normalized,
             key_material=b"".join(parts),
             key_id=master_key.key_id,
         )
+
+    # -- encrypt --------------------------------------------------------------
 
     def encrypt(
         self,
@@ -411,28 +478,31 @@ class BSW07CPABEService:
             A ciphertext only keys satisfying ``policy`` can open.
 
         Raises:
-            ValueError: If plaintext is empty.
+            ValueError: If plaintext is empty or the parameters belong to another curve.
             PolicyParseError: If the policy is malformed (checked at encryption time).
         """
+        c, m = self._c, self._c.m
         if not plaintext:
             raise ValueError("Plaintext must not be empty.")
         tree = parse_policy(policy.policy_string)
-        h1 = _g1_from_bytes(public_params.public_seed[:_G1_LEN])
-        egg_alpha = _gt_from_bytes(public_params.public_seed[_G1_LEN:])
+        self._check_curve(public_params.public_seed, "The public parameters")
+        seed = public_params.public_seed[1:]
+        h1 = c.g1_from_bytes(seed[: c.g1_len])
+        egg_alpha = c.gt_from_bytes(seed[c.g1_len :])
 
-        s = _rand_scalar()
+        s = c.rand_scalar()
         shares: dict[int, int] = {}
-        _share_secret(tree, s, shares)
+        _share_secret(tree, s, shares, c.r)
 
-        parts = [_g1_to_bytes(multiply(h1, s))]  # C = h^s
+        parts = [bytes([c.id]), c.g1_to_bytes(m.multiply(h1, s))]  # C = h^s
         for leaf in _leaves(tree):
             q = shares[leaf.index]
             parts += [
-                _g2_to_bytes(multiply(G2, q)),  # C_y  = g2^q_y(0)
-                _g1_to_bytes(multiply(_hash_to_g1(leaf.attribute), q)),  # C'_y = H(att)^q_y(0)
+                c.g2_to_bytes(m.multiply(c.g2_gen, q)),  # C_y  = g2^q_y(0)
+                c.g1_to_bytes(m.multiply(c.hash_to_g1(leaf.attribute), q)),  # C'_y = H(att)^q_y(0)
             ]
 
-        session_key = _derive_key(egg_alpha**s)
+        session_key = c.derive_key(egg_alpha**s)
         nonce = os.urandom(12)
         aad = self._aad(public_params.key_id, policy)
         ciphertext = AESGCM(session_key).encrypt(nonce, plaintext, aad)
@@ -443,6 +513,8 @@ class BSW07CPABEService:
             ciphertext=ciphertext,
             key_id=public_params.key_id,
         )
+
+    # -- decrypt --------------------------------------------------------------
 
     def decrypt(
         self,
@@ -462,8 +534,10 @@ class BSW07CPABEService:
 
         Raises:
             CPABEDecryptionError: If the key does not satisfy the policy, the
-                key or ciphertext is malformed, or the data was tampered with.
+                key or ciphertext is malformed or from another curve, or the data
+                was tampered with.
         """
+        c, m = self._c, self._c.m
         if user_key.key_id != cpabe_ct.key_id:
             raise CPABEDecryptionError(
                 f"Key ID mismatch: user key '{user_key.key_id}' vs ciphertext '{cpabe_ct.key_id}'."
@@ -480,27 +554,25 @@ class BSW07CPABEService:
 
         leaves = _leaves(tree)
         try:
-            key_parts = self._parse_key(user_key)
-            c, leaf_parts = self._parse_ciphertext(cpabe_ct, len(leaves))
+            d, components = self._parse_key(user_key)
+            ct_c, leaf_parts = self._parse_ciphertext(cpabe_ct, len(leaves))
         except ValueError as exc:
             raise CPABEDecryptionError(f"Malformed key or ciphertext: {exc}") from exc
 
-        d, components = key_parts
-
-        def leaf_value(leaf: _Leaf) -> FQ12:
+        def leaf_value(leaf: _Leaf) -> Any:
             d_j, d_j_prime = components[leaf.attribute]
             c_y, c_y_prime = leaf_parts[leaf.index]
             # e(D_j, C_y) / e(C'_y, D'_j) = e(g1, g2)^(r * q_y(0)); the two Miller
             # loops share one final exponentiation.
-            miller = pairing(c_y, d_j, final_exponentiate=False) * pairing(
-                d_j_prime, neg(c_y_prime), final_exponentiate=False
+            miller = m.pairing(c_y, d_j, final_exponentiate=False) * m.pairing(
+                d_j_prime, m.neg(c_y_prime), final_exponentiate=False
             )
-            return final_exponentiate(miller)
+            return m.final_exponentiate(miller)
 
-        def combine(node: _Leaf | _Gate) -> FQ12 | None:
+        def combine(node: _Leaf | _Gate) -> Any:
             if isinstance(node, _Leaf):
                 return leaf_value(node) if node.attribute in components else None
-            results: list[tuple[int, FQ12]] = []
+            results: list[tuple[int, Any]] = []
             for i, child in enumerate(node.children, start=1):
                 if len(results) == node.threshold:
                     break
@@ -510,17 +582,17 @@ class BSW07CPABEService:
             if len(results) < node.threshold:
                 return None
             indices = [i for i, _ in results]
-            total: FQ12 | None = None
+            total = None
             for i, value in results:
-                term = value ** _lagrange_at_zero(i, indices)
+                term = value ** _lagrange_at_zero(i, indices, c.r)
                 total = term if total is None else total * term
             return total
 
         a = combine(tree)
         if a is None:  # defensive: _satisfied() and combine() should agree
             raise CPABEDecryptionError("Policy not satisfied.")
-        e_cd = final_exponentiate(pairing(d, c, final_exponentiate=False))  # e(C, D)
-        session_key = _derive_key(e_cd / a)  # e(g1, g2)^(alpha * s)
+        e_cd = m.final_exponentiate(m.pairing(d, ct_c, final_exponentiate=False))  # e(C, D)
+        session_key = c.derive_key(e_cd / a)  # e(g1, g2)^(alpha * s)
         try:
             return AESGCM(session_key).decrypt(
                 cpabe_ct.nonce,
@@ -530,46 +602,45 @@ class BSW07CPABEService:
         except InvalidTag as exc:
             raise CPABEDecryptionError("Decryption failed: invalid key or tampered data.") from exc
 
-    # -- helpers -----------------------------------------------------------
+    # -- helpers --------------------------------------------------------------
 
-    @staticmethod
-    def _aad(key_id: str, policy: Policy) -> bytes:
-        return f"{key_id}|{policy.policy_string.strip().lower()}".encode()
+    def _aad(self, key_id: str, policy: Policy) -> bytes:
+        return f"{key_id}|{self.curve}|{policy.policy_string.strip().lower()}".encode()
 
-    @staticmethod
-    def _parse_key(
-        user_key: CPABEUserKey,
-    ) -> tuple[tuple, dict[str, tuple[tuple, tuple]]]:  # type: ignore[type-arg]
+    def _parse_key(self, user_key: CPABEUserKey) -> tuple[tuple, dict[str, tuple[tuple, tuple]]]:  # type: ignore[type-arg]
+        c = self._c
         material = user_key.key_material
         attributes = user_key.attributes
+        self._check_curve(material, "The key")
         if len(set(attributes)) != len(attributes):
             raise ValueError("duplicate attributes in key")
-        expected = _G2_LEN + len(attributes) * (_G1_LEN + _G2_LEN)
+        expected = 1 + c.g2_len + len(attributes) * (c.g1_len + c.g2_len)
         if len(material) != expected:
             raise ValueError("key material does not match its attribute list")
-        d = _g2_from_bytes(material[:_G2_LEN])
+        d = c.g2_from_bytes(material[1 : 1 + c.g2_len])
         components: dict[str, tuple[tuple, tuple]] = {}
-        offset = _G2_LEN
+        offset = 1 + c.g2_len
         for attribute in attributes:
-            d_j = _g1_from_bytes(material[offset : offset + _G1_LEN])
-            d_j_prime = _g2_from_bytes(material[offset + _G1_LEN : offset + _G1_LEN + _G2_LEN])
+            d_j = c.g1_from_bytes(material[offset : offset + c.g1_len])
+            d_j_prime = c.g2_from_bytes(material[offset + c.g1_len : offset + c.g1_len + c.g2_len])
             components[attribute] = (d_j, d_j_prime)
-            offset += _G1_LEN + _G2_LEN
+            offset += c.g1_len + c.g2_len
         return d, components
 
-    @staticmethod
     def _parse_ciphertext(
-        ct: CPABECiphertext, leaf_count: int
+        self, ct: CPABECiphertext, leaf_count: int
     ) -> tuple[tuple, list[tuple[tuple, tuple]]]:  # type: ignore[type-arg]
+        c = self._c
         data = ct.encrypted_key
-        if len(data) != _G1_LEN + leaf_count * (_G2_LEN + _G1_LEN):
+        self._check_curve(data, "The ciphertext")
+        if len(data) != 1 + c.g1_len + leaf_count * (c.g2_len + c.g1_len):
             raise ValueError("ciphertext components do not match its policy")
-        c = _g1_from_bytes(data[:_G1_LEN])
+        top = c.g1_from_bytes(data[1 : 1 + c.g1_len])
         leaves = []
-        offset = _G1_LEN
+        offset = 1 + c.g1_len
         for _ in range(leaf_count):
-            c_y = _g2_from_bytes(data[offset : offset + _G2_LEN])
-            c_y_prime = _g1_from_bytes(data[offset + _G2_LEN : offset + _G2_LEN + _G1_LEN])
+            c_y = c.g2_from_bytes(data[offset : offset + c.g2_len])
+            c_y_prime = c.g1_from_bytes(data[offset + c.g2_len : offset + c.g2_len + c.g1_len])
             leaves.append((c_y, c_y_prime))
-            offset += _G2_LEN + _G1_LEN
-        return c, leaves
+            offset += c.g2_len + c.g1_len
+        return top, leaves

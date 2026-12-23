@@ -30,15 +30,15 @@ from dtn_crypto.cpabe import (
     PolicyParseError,
     get_cpabe_service,
 )
-from dtn_crypto.cpabe_bsw07 import BSW07CPABEService, _Gate, _hash_to_g1, _Leaf, parse_policy
+from dtn_crypto.cpabe_bsw07 import BSW07CPABEService, _Gate, _get_curve, _Leaf, parse_policy
 
-G1_LEN, G2_LEN = 64, 128
-PAIR_LEN = G1_LEN + G2_LEN
+BACKENDS = ["bsw07", "bsw07-bn254"]  # BLS12-381 (default, ~120-bit) and the legacy BN254 curve
 
 
-@pytest.fixture(scope="module")
-def abe():  # type: ignore[no-untyped-def]
-    service = BSW07CPABEService()
+@pytest.fixture(scope="module", params=BACKENDS)
+def abe(request):  # type: ignore[no-untyped-def]
+    """The whole security suite runs against both curves."""
+    service = get_cpabe_service(request.param)
     mk, pp = service.setup(key_id="test-authority")
     keys = {
         "doctor_er": service.keygen(mk, pp, ["role:doctor", "dept:er"]),
@@ -153,10 +153,13 @@ def test_collusion_resistance(abe) -> None:  # type: ignore[no-untyped-def]
         with pytest.raises(CPABEDecryptionError):
             service.decrypt(ct, key, pp)
 
-    def pair(key: CPABEUserKey) -> bytes:
-        return key.key_material[G2_LEN : G2_LEN + PAIR_LEN]
+    c = service._c  # curve parameters: element lengths differ between curves
+    first = 1 + c.g2_len  # curve id byte, then D
 
-    d_part = alice.key_material[:G2_LEN]
+    def pair(key: CPABEUserKey) -> bytes:
+        return key.key_material[first : first + c.g1_len + c.g2_len]
+
+    d_part = alice.key_material[:first]
     pooled = dataclasses.replace(
         alice,
         attributes=["clearance:top", "role:admin"],  # sorted order
@@ -214,11 +217,12 @@ def test_tampered_components_are_rejected(abe) -> None:  # type: ignore[no-untyp
 def test_off_curve_points_are_rejected(abe) -> None:  # type: ignore[no-untyped-def]
     service, _, pp, keys = abe
     ct = service.encrypt(b"x", pp, Policy("role:admin"))
-    zeros = dataclasses.replace(ct, encrypted_key=b"\x00" * len(ct.encrypted_key))
-    with pytest.raises(CPABEDecryptionError):
+    tag = bytes([service._c.id])  # keep the curve id so the *point validation* is what rejects it
+    zeros = dataclasses.replace(ct, encrypted_key=tag + b"\x00" * (len(ct.encrypted_key) - 1))
+    with pytest.raises(CPABEDecryptionError, match="Malformed"):
         service.decrypt(zeros, keys["admin"], pp)
     bad_key = dataclasses.replace(
-        keys["admin"], key_material=b"\x01" * len(keys["admin"].key_material)
+        keys["admin"], key_material=tag + b"\x01" * (len(keys["admin"].key_material) - 1)
     )
     with pytest.raises(CPABEDecryptionError):
         service.decrypt(ct, bad_key, pp)
@@ -263,13 +267,56 @@ def test_policy_parser_precedence() -> None:
     assert [c.index for c in and_gate.children] == [1, 2]  # type: ignore[union-attr]
 
 
-def test_hash_to_g1_is_deterministic_and_distinct() -> None:
-    from py_ecc.optimized_bn128 import b, is_on_curve, normalize
+@pytest.mark.parametrize("curve", ["bls12-381", "bn254"])
+def test_hash_to_g1_is_deterministic_distinct_and_in_the_subgroup(curve: str) -> None:
+    c = _get_curve(curve)
+    m = c.m
+    h = c.hash_to_g1("role:admin")
+    assert m.is_on_curve(h, m.b)
+    assert m.is_inf(m.multiply(h, c.r)), (
+        "cofactor must be cleared: the point has to lie in the r-torsion"
+    )
+    assert m.normalize(h) == m.normalize(c.hash_to_g1("role:admin"))
+    assert m.normalize(h) != m.normalize(c.hash_to_g1("role:user"))
 
-    h = _hash_to_g1("role:admin")
-    assert is_on_curve(h, b)
-    assert normalize(h) == normalize(_hash_to_g1("role:admin"))
-    assert normalize(h) != normalize(_hash_to_g1("role:user"))
+
+def test_bls_g1_points_outside_the_subgroup_are_rejected() -> None:
+    """BLS12-381's G1 has a large cofactor: on-curve is not enough, subgroup membership is checked."""
+    c = _get_curve("bls12-381")
+    m = c.m
+    x = 1
+    while True:  # first on-curve point found by try-and-increment, WITHOUT clearing the cofactor
+        rhs = (pow(x, 3, c.p) + 4) % c.p
+        y = pow(rhs, (c.p + 1) // 4, c.p)
+        if y * y % c.p == rhs:
+            point = (m.FQ(x), m.FQ(y), m.FQ.one())
+            if not m.is_inf(m.multiply(point, c.r)):
+                break
+        x += 1
+    blob = x.to_bytes(c.fq_len, "big") + y.to_bytes(c.fq_len, "big")
+    with pytest.raises(ValueError, match="subgroup"):
+        c.g1_from_bytes(blob)
+
+
+def test_curves_are_not_interchangeable() -> None:
+    a, b = get_cpabe_service("bsw07"), get_cpabe_service("bsw07-bn254")
+    mk, pp = a.setup(key_id="same-id")
+    key = a.keygen(mk, pp, ["role:x"])
+    ct = a.encrypt(b"x", pp, Policy("role:x"))
+    with pytest.raises(ValueError, match="wrong curve"):
+        b.keygen(mk, pp, ["role:x"])
+    with pytest.raises(ValueError, match="wrong curve"):
+        b.encrypt(b"x", pp, Policy("role:x"))
+    with pytest.raises(CPABEDecryptionError, match="wrong curve"):
+        b.decrypt(ct, key, pp)
+
+
+def test_default_backend_uses_the_stronger_curve() -> None:
+    assert get_cpabe_service("bsw07").curve == "bls12-381"
+    assert get_cpabe_service("bsw07-bn254").curve == "bn254"
+    assert BSW07CPABEService().curve == "bls12-381"
+    with pytest.raises(ValueError):
+        BSW07CPABEService("secp256k1")
 
 
 # --- integration -----------------------------------------------------------
@@ -278,7 +325,8 @@ def test_hash_to_g1_is_deterministic_and_distinct() -> None:
 def test_factory() -> None:
     assert isinstance(get_cpabe_service("simulated"), CPABEService)
     assert isinstance(get_cpabe_service("bsw07"), BSW07CPABEService)
-    assert set(CPABE_BACKENDS) == {"simulated", "bsw07"}
+    assert isinstance(get_cpabe_service("bsw07-bn254"), BSW07CPABEService)
+    assert set(CPABE_BACKENDS) == {"simulated", "bsw07", "bsw07-bn254"}
     with pytest.raises(ValueError):
         get_cpabe_service("nope")
 
