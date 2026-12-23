@@ -9,6 +9,7 @@ import {
 } from "chart.js";
 import type { MetricsResponse } from "../../types";
 import { Card } from "@omega-os/ui";
+import { chartTheme } from "./theme";
 
 Chart.register(BarController, BarElement, LinearScale, CategoryScale, Tooltip);
 
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export default function HopDistributionChart({ metrics }: Props) {
+  const theme = chartTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<Chart | null>(null);
 
@@ -39,10 +41,10 @@ export default function HopDistributionChart({ metrics }: Props) {
           legend: { display: false },
           tooltip: {
             enabled: true,
-            backgroundColor: "rgba(18, 20, 28, 0.95)",
-            titleColor: "#e5e7f0",
-            bodyColor: "#8b8fa5",
-            borderColor: "#2a2d3e",
+            backgroundColor: theme.tooltipBg,
+            titleColor: theme.tooltipTitle,
+            bodyColor: theme.tooltipBody,
+            borderColor: theme.tooltipBorder,
             borderWidth: 1,
             callbacks: {
               label: (item) => `${item.parsed.y} bundles`,
@@ -52,21 +54,23 @@ export default function HopDistributionChart({ metrics }: Props) {
         scales: {
           x: {
             display: true,
-            title: { display: true, text: "Hop Count", color: "#8b90a0", font: { size: 10 } },
-            ticks: { color: "#8b90a0", font: { size: 10 } },
+            title: { display: true, text: "Hop Count", color: theme.tick, font: { size: 10 } },
+            ticks: { color: theme.tick, font: { size: 10 } },
             grid: { display: false },
           },
           y: {
             display: true,
-            title: { display: true, text: "Bundles", color: "#8b90a0", font: { size: 10 } },
-            ticks: { color: "#8b90a0", font: { size: 10 }, stepSize: 1 },
-            grid: { color: "#2d3140" },
+            title: { display: true, text: "Bundles", color: theme.tick, font: { size: 10 } },
+            ticks: { color: theme.tick, font: { size: 10 }, stepSize: 1 },
+            grid: { color: theme.grid },
           },
         },
       },
     });
     chartRef.current = chart;
     return () => { chart.destroy(); };
+  // Built once per mount; MetricsPanel remounts the chart (via key) when the theme changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

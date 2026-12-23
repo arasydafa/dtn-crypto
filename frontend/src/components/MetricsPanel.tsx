@@ -12,6 +12,7 @@ import type { AppLogEntry } from "../hooks/useSimulation";
 import { Tabs } from "@omega-os/ui";
 import { Activity, List, FileText } from "lucide-react";
 import DeliveryGauge from "./charts/DeliveryGauge";
+import { themeName } from "./charts/theme";
 import LatencyChart from "./charts/LatencyChart";
 import CryptoChart from "./charts/CryptoChart";
 import StatusChart from "./charts/StatusChart";
@@ -46,6 +47,8 @@ interface Props {
  */
 export default function MetricsPanel({ metrics, events, open, appLogs, onClearAppLogs }: Props) {
     const [tab, setTab] = useState("charts");
+    // Charts hold theme colours in their Chart.js options, so they are remounted on theme change.
+    const theme = themeName();
 
     let delivered = 0;
     let total = 0;
@@ -98,10 +101,10 @@ export default function MetricsPanel({ metrics, events, open, appLogs, onClearAp
                 {tab === "charts" && (
                     <div className="grid grid-cols-1 gap-3.5 p-3 md:grid-cols-2 xl:grid-cols-3}">
                         <DeliveryGauge metrics={metrics} delivered={delivered} total={total} />
-                        <LatencyChart events={events} />
-                        <CryptoChart metrics={metrics} />
-                        <StatusChart metrics={metrics} events={events} />
-                        <HopDistributionChart metrics={metrics} />
+                        <LatencyChart key={`latency-${theme}`} events={events} />
+                        <CryptoChart key={`crypto-${theme}`} metrics={metrics} />
+                        <StatusChart key={`status-${theme}`} metrics={metrics} events={events} />
+                        <HopDistributionChart key={`hops-${theme}`} metrics={metrics} />
                         <NetworkStats metrics={metrics} events={events} />
                     </div>
                 )}

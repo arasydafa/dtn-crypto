@@ -11,6 +11,7 @@ import {
 } from "chart.js";
 import type { SimulationEvent } from "../../types";
 import { Card } from "@omega-os/ui";
+import { chartTheme } from "./theme";
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip);
 
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export default function LatencyChart({ events }: Props) {
+  const theme = chartTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<Chart | null>(null);
   const latenciesRef = useRef<number[]>([]);
@@ -55,10 +57,10 @@ export default function LatencyChart({ events }: Props) {
           legend: { display: false },
           tooltip: {
             enabled: true,
-            backgroundColor: "rgba(18, 20, 28, 0.95)",
-            titleColor: "#e5e7f0",
-            bodyColor: "#8b8fa5",
-            borderColor: "#2a2d3e",
+            backgroundColor: theme.tooltipBg,
+            titleColor: theme.tooltipTitle,
+            bodyColor: theme.tooltipBody,
+            borderColor: theme.tooltipBorder,
             borderWidth: 1,
             padding: 10,
             displayColors: false,
@@ -71,21 +73,23 @@ export default function LatencyChart({ events }: Props) {
         scales: {
           x: {
             display: true,
-            title: { display: true, text: "Bundle #", color: "#8b90a0", font: { size: 10 } },
-            ticks: { color: "#8b90a0", font: { size: 10 }, maxTicksLimit: 10 },
-            grid: { color: "#2d3140" },
+            title: { display: true, text: "Bundle #", color: theme.tick, font: { size: 10 } },
+            ticks: { color: theme.tick, font: { size: 10 }, maxTicksLimit: 10 },
+            grid: { color: theme.grid },
           },
           y: {
             display: true,
-            title: { display: true, text: "Seconds", color: "#8b90a0", font: { size: 10 } },
-            ticks: { color: "#8b90a0", font: { size: 10 } },
-            grid: { color: "#2d3140" },
+            title: { display: true, text: "Seconds", color: theme.tick, font: { size: 10 } },
+            ticks: { color: theme.tick, font: { size: 10 } },
+            grid: { color: theme.grid },
           },
         },
       },
     });
     chartRef.current = chart;
     return () => { chart.destroy(); };
+  // Built once per mount; MetricsPanel remounts the chart (via key) when the theme changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

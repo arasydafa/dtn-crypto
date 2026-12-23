@@ -433,6 +433,8 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         const fitToView = () => {
             const w = container.clientWidth;
             const h = container.clientHeight;
+            // d3-zoom needs a laid-out SVG (it reads its width/height); skip while hidden or detached.
+            if (!w || !h || !svgRef.current?.isConnected) return;
             const ns = nodesRef.current;
             if (!ns.length || ns.some((n) => n.x == null || n.y == null)) return;
             const xs = ns.map((n) => n.x as number);
@@ -443,7 +445,11 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             const k = Math.max(0.3, Math.min(2.2, Math.min(w / (maxX - minX), h / (maxY - minY))));
             const tx = w / 2 - (k * (minX + maxX)) / 2;
             const ty = h / 2 - (k * (minY + maxY)) / 2;
-            svg.transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
+            try {
+                svg.transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
+            } catch {
+                // The SVG lost its layout between the checks above and the transition; try again next time.
+            }
         };
         fitRef.current = fitToView;
 

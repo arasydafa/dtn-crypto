@@ -21,6 +21,7 @@ import {
 } from "chart.js";
 import type { MetricsResponse } from "../../types";
 import { Card } from "@omega-os/ui";
+import { chartTheme } from "./theme";
 
 Chart.register(BarController, BarElement, LinearScale, CategoryScale);
 
@@ -39,6 +40,7 @@ interface Props {
  * - **Transmit** (orange) — average transmission time per hop
  */
 export default function CryptoChart({ metrics }: Props) {
+  const theme = chartTheme();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const chartRef = useRef<Chart | null>(null);
 
@@ -64,13 +66,13 @@ export default function CryptoChart({ metrics }: Props) {
                 scales: {
                     x: {
                         display: true,
-                        ticks: { color: "#8b90a0", font: { size: 10 } },
+                        ticks: { color: theme.tick, font: { size: 10 } },
                         grid: { display: false },
                     },
                     y: {
                         display: true,
-                        ticks: { color: "#8b90a0", font: { size: 10 } },
-                        grid: { color: "#2d3140" },
+                        ticks: { color: theme.tick, font: { size: 10 } },
+                        grid: { color: theme.grid },
                     },
                 },
             },
@@ -79,6 +81,8 @@ export default function CryptoChart({ metrics }: Props) {
         return () => {
             chart.destroy();
         };
+    // Built once per mount; MetricsPanel remounts the chart (via key) when the theme changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     /** Update bar data when metrics change. */
