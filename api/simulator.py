@@ -15,8 +15,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import shutil
+import threading
+import uuid
 from typing import Any
 
+from api.config import MAX_CONCURRENT_SIMULATIONS, RESULTS_DIR
 from api.schemas import (
     BundleDetail,
     MetricsResponse,
@@ -25,9 +30,33 @@ from api.schemas import (
     SimulationEvent,
     SimulationResult,
 )
-from simulator.engine import SimulationEngine, create_router
+from simulator.engine import SimulationCancelledError, SimulationEngine, create_router
 
 logger = logging.getLogger(__name__)
+
+# Number of simulations currently running. Only touched from the event loop
+# thread, so a plain counter is enough (and is independent of any loop object).
+_active_runs = 0
+
+
+def try_acquire_slot() -> bool:
+    """Reserve a simulation slot.
+
+    Returns:
+        True if a slot was reserved (call release_slot() when done), False if
+        the server is already running the maximum number of simulations.
+    """
+    global _active_runs
+    if _active_runs >= MAX_CONCURRENT_SIMULATIONS:
+        return False
+    _active_runs += 1
+    return True
+
+
+def release_slot() -> None:
+    """Release a slot reserved by try_acquire_slot()."""
+    global _active_runs
+    _active_runs = max(0, _active_runs - 1)
 
 
 def _metrics_to_response(metrics: Any) -> MetricsResponse:
@@ -64,35 +93,75 @@ def _metrics_to_response(metrics: Any) -> MetricsResponse:
 def _run_sync(
     config: SimulationConfig,
     event_callback: Any | None = None,
-) -> tuple[Any, list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
+    cancel_event: threading.Event | None = None,
+) -> tuple[Any, list[dict[str, Any]], dict[str, Any], dict[str, Any], str | None]:
     """Run the simulation synchronously (called from thread pool).
+
+    Every run writes into its own directory, so concurrent requests can never
+    overwrite each other's files. The directory is removed afterwards unless a
+    PCAP capture was requested (its path is then returned to the caller).
 
     Args:
         config: Simulation configuration.
         event_callback: Optional callback for event streaming.
+        cancel_event: Optional event that aborts the run when set.
 
     Returns:
-        Tuple of (SimulationMetrics, event_log, bundle_details, node_details).
+        Tuple of (SimulationMetrics, event_log, bundle_details, node_details,
+        pcap_path or None).
     """
     router = create_router(config.router)
     custom_payload = config.payload_text.encode("utf-8") if config.payload_text else None
-    engine = SimulationEngine(
-        router=router,
-        num_nodes=config.nodes,
-        duration=config.duration,
-        scenario=config.scenario,
-        seed=config.seed,
-        message_rate=config.message_rate,
-        output_path="./results/",
-        event_callback=event_callback,
-        enable_pcap=config.enable_pcap,
-        custom_payload=custom_payload,
+    run_dir = os.path.join(RESULTS_DIR, f"run-{uuid.uuid4().hex[:12]}")
+    os.makedirs(run_dir, exist_ok=True)
+    keep_dir = False
+    try:
+        engine = SimulationEngine(
+            router=router,
+            num_nodes=config.nodes,
+            duration=config.duration,
+            scenario=config.scenario,
+            seed=config.seed,
+            message_rate=config.message_rate,
+            output_path=run_dir,
+            event_callback=event_callback,
+            enable_pcap=config.enable_pcap,
+            custom_payload=custom_payload,
+            verbose=False,
+            cancel_event=cancel_event,
+        )
+        metrics = engine.run()
+        pcap_path = (
+            os.path.join(run_dir, f"bundles_{config.router}.pcap") if config.enable_pcap else None
+        )
+        keep_dir = pcap_path is not None
+        return (
+            metrics,
+            engine.get_event_log(),
+            engine.get_bundle_details(),
+            engine.get_node_details(),
+            pcap_path,
+        )
+    finally:
+        if not keep_dir:
+            shutil.rmtree(run_dir, ignore_errors=True)
+
+
+def _build_result(
+    metrics: Any,
+    event_log: list[dict[str, Any]],
+    raw_bundles: dict[str, Any],
+    raw_nodes: dict[str, Any],
+    pcap_path: str | None,
+) -> SimulationResult:
+    """Convert raw engine output into the API response model."""
+    return SimulationResult(
+        metrics=_metrics_to_response(metrics),
+        event_log=[SimulationEvent(**evt) for evt in event_log],
+        pcap_file=pcap_path,
+        bundle_details={k: BundleDetail(**v) for k, v in raw_bundles.items()},
+        node_details={k: NodeDetail(**v) for k, v in raw_nodes.items()},
     )
-    metrics = engine.run()
-    event_log = engine.get_event_log()
-    bundle_details = engine.get_bundle_details()
-    node_details = engine.get_node_details()
-    return metrics, event_log, bundle_details, node_details
 
 
 async def run_simulation_async(config: SimulationConfig) -> SimulationResult:
@@ -105,43 +174,26 @@ async def run_simulation_async(config: SimulationConfig) -> SimulationResult:
         SimulationResult with metrics and event log.
     """
     loop = asyncio.get_running_loop()
-    metrics, event_log, raw_bundles, raw_nodes = await loop.run_in_executor(
-        None,
-        _run_sync,
-        config,
-        None,
-    )
-
-    events = [SimulationEvent(**evt) for evt in event_log]
-    metrics_resp = _metrics_to_response(metrics)
-    bundle_details = {k: BundleDetail(**v) for k, v in raw_bundles.items()}
-    node_details = {k: NodeDetail(**v) for k, v in raw_nodes.items()}
-
-    pcap_file = None
-    if config.enable_pcap:
-        pcap_file = f"./results/bundles_{config.router}.pcap"
-
-    return SimulationResult(
-        metrics=metrics_resp,
-        event_log=events,
-        pcap_file=pcap_file,
-        bundle_details=bundle_details,
-        node_details=node_details,
-    )
+    outcome = await loop.run_in_executor(None, _run_sync, config, None, None)
+    return _build_result(*outcome)
 
 
 async def stream_simulation(
     config: SimulationConfig,
     queue: asyncio.Queue[dict[str, Any] | None],
+    cancel_event: threading.Event | None = None,
 ) -> SimulationResult:
     """Run a simulation and stream events through an asyncio queue.
 
     Events are pushed to the queue in real-time as the simulation runs.
-    A None sentinel is pushed when the simulation completes.
+    A None sentinel is always pushed when the run ends, even if it failed or
+    was cancelled; the exception then propagates to whoever awaits this task.
 
     Args:
         config: Simulation configuration.
         queue: Asyncio queue for event streaming.
+        cancel_event: Optional event that aborts the run when set (e.g. when
+            the WebSocket client disconnects).
 
     Returns:
         SimulationResult with metrics and event log.
@@ -153,28 +205,17 @@ async def stream_simulation(
         loop.call_soon_threadsafe(queue.put_nowait, event_dict)
 
     try:
-        metrics, event_log, raw_bundles, raw_nodes = await loop.run_in_executor(
-            None, _run_sync, config, _event_callback
-        )
+        outcome = await loop.run_in_executor(None, _run_sync, config, _event_callback, cancel_event)
     finally:
-        # Always signal completion, even when the simulation raised, so the
-        # WebSocket handler draining the queue never blocks forever. The
-        # exception itself still propagates to whoever awaits this task.
         loop.call_soon_threadsafe(queue.put_nowait, None)
 
-    events = [SimulationEvent(**evt) for evt in event_log]
-    metrics_resp = _metrics_to_response(metrics)
-    bundle_details = {k: BundleDetail(**v) for k, v in raw_bundles.items()}
-    node_details = {k: NodeDetail(**v) for k, v in raw_nodes.items()}
+    return _build_result(*outcome)
 
-    pcap_file = None
-    if config.enable_pcap:
-        pcap_file = f"./results/bundles_{config.router}.pcap"
 
-    return SimulationResult(
-        metrics=metrics_resp,
-        event_log=events,
-        pcap_file=pcap_file,
-        bundle_details=bundle_details,
-        node_details=node_details,
-    )
+__all__ = [
+    "SimulationCancelledError",
+    "release_slot",
+    "run_simulation_async",
+    "stream_simulation",
+    "try_acquire_slot",
+]

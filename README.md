@@ -575,7 +575,9 @@ dtn-crypto/
 
 | Variable | Default | Description |
 |---|---|---|
-| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed CORS origins |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins for CORS and WebSocket connections (the server's own origin is always allowed) |
+| `MAX_CONCURRENT_SIMULATIONS` | `2` | Simulations run in parallel; further requests get HTTP 429 / a "busy" WebSocket error |
+| `DTN_RESULTS_DIR` | `./results` | Parent directory for per-run output (PCAP files are kept in `run-<id>/`) |
 | `HOST` | `127.0.0.1` | Server bind address |
 | `PORT` | `8000` | Server port |
 

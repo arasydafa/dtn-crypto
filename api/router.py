@@ -11,10 +11,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 from typing import Any
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 
+from api.config import is_origin_allowed
 from api.scenarios import get_presets
 from api.schemas import (
     HealthResponse,
@@ -22,11 +25,18 @@ from api.schemas import (
     SimulationConfig,
     SimulationResult,
 )
-from api.simulator import run_simulation_async, stream_simulation
+from api.simulator import (
+    SimulationCancelledError,
+    release_slot,
+    run_simulation_async,
+    stream_simulation,
+    try_acquire_slot,
+)
 
 logger = logging.getLogger(__name__)
 
 API_VERSION = "0.2.0"
+_CONFIG_TIMEOUT_S = 15.0
 
 api_router = APIRouter()
 
@@ -40,8 +50,17 @@ async def simulate(config: SimulationConfig) -> SimulationResult:
 
     Returns:
         SimulationResult containing metrics and the full event log.
+
+    Raises:
+        HTTPException: 429 if the server is already running its maximum
+            number of concurrent simulations.
     """
-    return await run_simulation_async(config)
+    if not try_acquire_slot():
+        raise HTTPException(status_code=429, detail="Server busy: too many simulations running")
+    try:
+        return await run_simulation_async(config)
+    finally:
+        release_slot()
 
 
 @api_router.get("/scenarios", response_model=list[ScenarioInfo])
@@ -71,35 +90,60 @@ async def websocket_live(websocket: WebSocket) -> None:
     Protocol:
     1. Client connects and sends a JSON SimulationConfig message.
     2. Server starts the simulation and streams SimulationEvent objects.
-    3. Server sends a final {"type": "SIMULATION_COMPLETE", ...} event.
+    3. Server sends a final {"type": "FINAL_RESULT", ...} message.
     4. Connection closes after simulation completes.
+
+    Connections from foreign browser origins are refused (CORS does not
+    protect WebSockets), and the run is cancelled if the client disconnects.
     """
+    if not is_origin_allowed(websocket.headers.get("origin"), websocket.headers.get("host")):
+        await websocket.close(code=1008)
+        return
+
     await websocket.accept()
 
+    slot_held = False
+    cancel_event = threading.Event()
+    watcher: asyncio.Task[None] | None = None
+
+    async def _watch_disconnect() -> None:
+        """Cancel the simulation as soon as the client goes away."""
+        try:
+            while True:
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+        except Exception:
+            pass
+        cancel_event.set()
+
     try:
-        # Receive configuration from client
-        raw_config = await websocket.receive_text()
-        config_dict = json.loads(raw_config)
-        config = SimulationConfig(**config_dict)
+        raw_config = await asyncio.wait_for(websocket.receive_text(), timeout=_CONFIG_TIMEOUT_S)
+        try:
+            config = SimulationConfig(**json.loads(raw_config))
+        except (json.JSONDecodeError, TypeError):
+            await websocket.send_json({"error": "Invalid JSON configuration"})
+            return
+        except ValidationError:
+            await websocket.send_json({"error": "Invalid simulation configuration"})
+            return
 
-        # Create event queue for streaming
+        if not try_acquire_slot():
+            await websocket.send_json({"error": "Server busy: too many simulations running"})
+            return
+        slot_held = True
+
         queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+        sim_task = asyncio.create_task(stream_simulation(config, queue, cancel_event))
+        watcher = asyncio.create_task(_watch_disconnect())
 
-        # Start simulation in background
-        sim_task = asyncio.create_task(stream_simulation(config, queue))
-
-        # Stream events to WebSocket
         while True:
             event = await queue.get()
             if event is None:
-                # Simulation complete
                 break
             await websocket.send_json(event)
 
-        # Wait for simulation to finish and send final result
         result = await sim_task
-
-        # Send final metrics summary
         await websocket.send_json(
             {
                 "type": "FINAL_RESULT",
@@ -109,18 +153,28 @@ async def websocket_live(websocket: WebSocket) -> None:
             }
         )
 
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, SimulationCancelledError):
         logger.info("WebSocket client disconnected")
-    except json.JSONDecodeError:
-        await websocket.send_json({"error": "Invalid JSON configuration"})
+    except TimeoutError:
+        await _safe_send(websocket, {"error": "Timed out waiting for configuration"})
     except Exception:
         logger.exception("WebSocket error")
-        try:
-            await websocket.send_json({"error": "Internal server error"})
-        except Exception:
-            pass
+        await _safe_send(websocket, {"error": "Internal server error"})
     finally:
+        cancel_event.set()
+        if watcher is not None:
+            watcher.cancel()
+        if slot_held:
+            release_slot()
         try:
             await websocket.close()
         except Exception:
             pass
+
+
+async def _safe_send(websocket: WebSocket, payload: dict[str, Any]) -> None:
+    """Send JSON, ignoring a connection that is already gone."""
+    try:
+        await websocket.send_json(payload)
+    except Exception:
+        pass

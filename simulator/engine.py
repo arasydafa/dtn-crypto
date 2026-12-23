@@ -757,7 +757,9 @@ class SimulationEngine:
         self._print(f"  Integrity failures: {metrics.integrity_failures}")
         self._print(f"  Total transfers:    {metrics.total_transfers}")
         if metrics.hop_count_distribution:
-            self._print(f"  Hop distribution:   {dict(sorted(metrics.hop_count_distribution.items()))}")
+            self._print(
+                f"  Hop distribution:   {dict(sorted(metrics.hop_count_distribution.items()))}"
+            )
         self._print(f"{'=' * 60}\n")
 
         # Export results
