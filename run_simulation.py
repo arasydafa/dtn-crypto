@@ -32,6 +32,7 @@ from simulator.metrics import (
     print_comparison_table,
 )
 from simulator.scenarios import get_scenario_config, load_contact_plan, load_custom_config
+from simulator.traces import load_contact_trace
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -101,6 +102,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "'bsw07' is real pairing-based CP-ABE (needs 'pip install dtn-crypto[abe]'; "
             "about 0.5 s per decryption, so use small runs)"
         ),
+    )
+    parser.add_argument(
+        "--contact-trace",
+        type=str,
+        default=None,
+        help=(
+            "Real contact trace (ONE 'CONN a b up|down' events, CSV, or 'a b start end' table) "
+            "used instead of random contacts; hosts become node-0..node-N-1 and --nodes is ignored"
+        ),
+    )
+    parser.add_argument(
+        "--trace-format",
+        type=str,
+        choices=["auto", "one", "csv", "table"],
+        default="auto",
+        help="Format of --contact-trace (default: detect)",
+    )
+    parser.add_argument(
+        "--trace-time-scale",
+        type=float,
+        default=1.0,
+        help="Multiplier converting the trace's time unit to seconds, e.g. 0.001 for ms (default: 1)",
     )
     parser.add_argument(
         "--attack",
@@ -241,6 +264,31 @@ def build_config(args: argparse.Namespace) -> dict | None:
         A config dict, or None when the plain scenario preset should be used.
     """
     config = load_custom_config(args.config) if args.config else None
+    if args.contact_plan and args.contact_trace:
+        raise ValueError("--contact-plan and --contact-trace are mutually exclusive")
+    if args.contact_trace:
+        trace = load_contact_trace(
+            args.contact_trace, fmt=args.trace_format, scale=args.trace_time_scale
+        )
+        print(
+            f"Loaded {len(trace.entries)} contacts between {trace.num_nodes} hosts "
+            f"({trace.fmt} format, spanning {trace.span[0]:.0f}-{trace.span[1]:.0f} s"
+            + (f", {trace.skipped} unusable rows skipped" if trace.skipped else "")
+            + ")",
+            file=sys.stderr,
+        )
+        if trace.span[1] > args.duration:
+            print(
+                f"Note: the trace runs to {trace.span[1]:.0f} s but --duration is "
+                f"{args.duration}; later contacts are ignored.",
+                file=sys.stderr,
+            )
+        if config is None:
+            config = get_scenario_config(
+                args.scenario, trace.num_nodes, args.duration, args.seed, args.message_rate
+            )
+        config["params"]["num_nodes"] = trace.num_nodes
+        config["contact_plan"] = trace.entries
     if args.contact_plan:
         if config is None:
             config = get_scenario_config(
