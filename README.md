@@ -145,6 +145,8 @@ System Architecture:
 
 ## Installation
 
+> The web UI uses the OmegaOS design system, vendored as `frontend/vendor/omega-os-ui-*.tgz` so a plain `npm ci` works. To update it: run `npm pack` in the omega-os repo, copy the tarball into `frontend/vendor/`, point `frontend/package.json` at it and run `npm install`.
+
 ### Prerequisites
 
 - Python 3.11+
