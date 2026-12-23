@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from api.config import ALLOWED_ORIGINS
 from api.router import API_VERSION, api_router
 
 logger = logging.getLogger(__name__)
@@ -39,13 +40,9 @@ app = FastAPI(
 # ---------------------------------------------------------------------------
 # CORS — environment-driven origin allowlist
 # ---------------------------------------------------------------------------
-_allowed_origins = [
-    o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()
-]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_allowed_origins,
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

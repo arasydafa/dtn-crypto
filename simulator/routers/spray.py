@@ -112,9 +112,10 @@ class SprayAndWaitRouter(BaseRouter):
             if not receiver.buffer_has_space():
                 continue
 
-            # Split tokens: give floor(n/2) to receiver, keep ceil(n/2)
+            # Split tokens: give floor(n/2) to receiver, keep ceil(n/2).
+            # The sender's tokens are only reduced in on_transfer_result(),
+            # once the engine confirms the receiver accepted the copy.
             tokens_to_give = bundle.spray_tokens // 2
-            bundle.spray_tokens = bundle.spray_tokens - tokens_to_give
 
             bundle_copy = copy.copy(bundle)
             bundle_copy.hop_count += 1
@@ -122,6 +123,30 @@ class SprayAndWaitRouter(BaseRouter):
             transfers.append((sender.node_id, receiver.node_id, bundle_copy))
 
         return transfers
+
+    def on_transfer_result(
+        self,
+        sender: Node,
+        receiver: Node,
+        bundle: SimBundle,
+        success: bool,
+    ) -> None:
+        """Deduct sprayed tokens from the sender after a successful transfer.
+
+        Direct delivery to the destination does not consume tokens.
+
+        Args:
+            sender: The sending node.
+            receiver: The receiving node.
+            bundle: The transferred copy (carries the tokens handed over).
+            success: Whether the receiver accepted the copy.
+        """
+        if not success or bundle.destination == receiver.node_id:
+            return
+        for held in sender.buffer:
+            if held.bundle_id == bundle.bundle_id:
+                held.spray_tokens = max(1, held.spray_tokens - bundle.spray_tokens)
+                break
 
     def init_bundle_tokens(self, bundle: SimBundle) -> None:
         """Initialize spray tokens on a newly created bundle.

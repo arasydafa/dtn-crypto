@@ -330,6 +330,18 @@ except BundleIntegrityError:
 | `disaster` | Post-disaster mesh network with mobile nodes | 100,000 bps |
 | `military` | Tactical military network with CP-ABE policy enforcement | 50,000 bps |
 
+### Statistical Batch Runs
+
+A single seed says little: results vary a lot with the random contact schedule. Use `--runs` to repeat over consecutive seeds and report each metric as mean ± 95% confidence interval (Student-t). With `--compare`, all routers use the *same* seeds, so they face identical contacts and workloads (a paired comparison).
+
+```bash
+python run_simulation.py --compare --runs 10 --scenario disaster --nodes 20 --duration 3600
+# Writes results/batch_disaster_runs.csv (one row per router and seed)
+#        results/batch_disaster_summary.csv (mean, std, CI per metric)
+```
+
+Reported metrics: delivery ratio, average latency, drop rate, transfers, overhead ratio (extra copies per delivered bundle), and encrypt/decrypt time.
+
 ### Custom Configuration
 
 ```bash
@@ -575,7 +587,9 @@ dtn-crypto/
 
 | Variable | Default | Description |
 |---|---|---|
-| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed CORS origins |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins for CORS and WebSocket connections (the server's own origin is always allowed) |
+| `MAX_CONCURRENT_SIMULATIONS` | `2` | Simulations run in parallel; further requests get HTTP 429 / a "busy" WebSocket error |
+| `DTN_RESULTS_DIR` | `./results` | Parent directory for per-run output (PCAP files are kept in `run-<id>/`) |
 | `HOST` | `127.0.0.1` | Server bind address |
 | `PORT` | `8000` | Server port |
 

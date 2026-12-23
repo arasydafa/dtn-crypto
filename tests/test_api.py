@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
 from api.app import app
@@ -364,3 +367,109 @@ class TestStreamingFailure:
                 ws.send_json({"router": "epidemic", "nodes": 3, "duration": 60})
                 msg = ws.receive_json()
         assert msg == {"error": "Internal server error"}
+
+
+class TestWebSocketOrigin:
+    """CORS does not protect WebSockets, so the server checks Origin itself."""
+
+    def _connect(self, origin: str | None, host: str = "testserver"):  # type: ignore[no-untyped-def]
+        headers = {"host": host}
+        if origin is not None:
+            headers["origin"] = origin
+        return client.websocket_connect("/ws/live", headers=headers)
+
+    def test_foreign_origin_is_rejected(self) -> None:
+        from starlette.websockets import WebSocketDisconnect
+
+        with pytest.raises(WebSocketDisconnect) as exc:
+            with self._connect("https://evil.example"):
+                pass
+        assert exc.value.code == 1008
+
+    @pytest.mark.parametrize("origin", [None, "http://localhost:5173", "http://testserver"])
+    def test_allowed_origins_are_accepted(self, origin: str | None) -> None:
+        with self._connect(origin) as ws:
+            ws.send_text("not json")
+            assert ws.receive_json() == {"error": "Invalid JSON configuration"}
+
+    def test_invalid_configuration_is_reported(self) -> None:
+        with self._connect(None) as ws:
+            ws.send_json({"router": "nope"})
+            assert ws.receive_json() == {"error": "Invalid simulation configuration"}
+
+
+class TestConcurrencyLimit:
+    """The server refuses work beyond MAX_CONCURRENT_SIMULATIONS."""
+
+    def test_rest_returns_429_when_busy(self) -> None:
+        from unittest import mock
+
+        with mock.patch("api.router.try_acquire_slot", return_value=False):
+            resp = client.post("/simulate", json={"nodes": 3, "duration": 60})
+        assert resp.status_code == 429
+
+    def test_websocket_reports_busy(self) -> None:
+        from unittest import mock
+
+        with mock.patch("api.router.try_acquire_slot", return_value=False):
+            with client.websocket_connect("/ws/live") as ws:
+                ws.send_json({"nodes": 3, "duration": 60})
+                assert "busy" in ws.receive_json()["error"].lower()
+
+    def test_slots_are_released_after_runs(self) -> None:
+        import api.simulator as sim
+
+        before = sim._active_runs
+        client.post("/simulate", json={"nodes": 3, "duration": 60})
+        with client.websocket_connect("/ws/live") as ws:
+            ws.send_json({"nodes": 3, "duration": 60})
+            while ws.receive_json().get("type") != "FINAL_RESULT":
+                pass
+        # Failed runs must release their slot as well.
+        from unittest import mock
+
+        with mock.patch("api.simulator._run_sync", side_effect=RuntimeError("boom")):
+            resp = TestClient(app, raise_server_exceptions=False).post(
+                "/simulate", json={"nodes": 3, "duration": 60}
+            )
+        assert resp.status_code == 500
+        assert sim._active_runs == before
+
+
+class TestRunIsolation:
+    """Each run writes to its own directory."""
+
+    def test_pcap_path_is_unique_per_run_and_exists(self, tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+        import api.simulator as sim
+
+        monkeypatch.setattr(sim, "RESULTS_DIR", str(tmp_path))
+        body = {"nodes": 3, "duration": 120, "enable_pcap": True}
+        paths = [client.post("/simulate", json=body).json()["pcap_file"] for _ in range(2)]
+        assert paths[0] != paths[1]
+        assert all(Path(p).is_file() for p in paths)
+
+    def test_no_files_left_without_pcap(self, tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+        import api.simulator as sim
+
+        monkeypatch.setattr(sim, "RESULTS_DIR", str(tmp_path))
+        resp = client.post("/simulate", json={"nodes": 3, "duration": 120})
+        assert resp.status_code == 200
+        assert resp.json()["pcap_file"] is None
+        assert list(tmp_path.iterdir()) == []
+
+    def test_disconnect_cancels_simulation(self) -> None:
+        import threading
+        from unittest import mock
+
+        seen: list[threading.Event] = []
+
+        def fake_run(config, cb, cancel):  # type: ignore[no-untyped-def]
+            seen.append(cancel)
+            assert cancel.wait(timeout=10), "client disconnect should set the cancel event"
+            raise RuntimeError("cancelled")
+
+        with mock.patch("api.simulator._run_sync", fake_run):
+            with client.websocket_connect("/ws/live") as ws:
+                ws.send_json({"nodes": 3, "duration": 60})
+            # context exit closes the socket
+        assert seen and seen[0].wait(timeout=10)

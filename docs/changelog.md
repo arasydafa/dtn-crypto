@@ -2,6 +2,24 @@
 
 All notable changes to the DTN Crypto Simulator project.
 
+## [Unreleased]
+
+### Added
+- `--runs N` batch mode: repeat over consecutive seeds and report mean ± 95% CI per router (paired seeds), with per-run and summary CSV export
+- `MAX_CONCURRENT_SIMULATIONS` and `DTN_RESULTS_DIR` settings; WebSocket origin check
+- Simulator invariant tests (`tests/test_simulator.py`)
+
+### Changed
+- **Simulation results change** (more faithful): a contact now carries at most bandwidth × duration bytes per direction, `max_hop_count` is enforced, delivered bundles are evicted from the destination and never accepted twice, expiry purges every node's copy, and Spray-and-Wait tokens are only spent on successful transfers
+- Bundle ids are deterministic per run (same seed, same ids)
+- Each API run writes to its own directory; `pcap_file` is the real path
+- CP-ABE is documented as a simulation-only stand-in
+
+### Fixed
+- WebSocket handler hanging when a simulation raised; frontend stuck in "running" after a dropped connection
+- `integrity_failures` metric always 0
+- Docker build (tracked `uv.lock`, no editable project install); hard-coded `localhost:8000` API URL
+
 ## [0.2.0] - 2026-08-24
 
 ### Added
