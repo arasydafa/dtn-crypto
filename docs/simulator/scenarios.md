@@ -36,3 +36,19 @@ Enforces CP-ABE policy-based access control with attribute-based decryption righ
 - **Contact pattern**: Formation-based with jamming
 - **Default router**: Spray-and-Wait (limits exposure)
 - **Message rate**: Medium (0.8 msg/min)
+
+## Contact plans and real traces
+
+Instead of the random contact generator you can drive the simulator with scheduled contacts or a recorded trace.
+
+**Contact plan** (`--contact-plan plan.json`): a list of `{node_a, node_b, start, end}` (or `time` + `duration`) with optional per-contact `bandwidth_bps` and `delay_s` (one-way propagation delay). Node ids are `node-0`…`node-<N-1>`.
+
+**Contact trace** (`--contact-trace file`): imports recorded encounters.
+
+| Format | Layout |
+|---|---|
+| `one` | `<time> CONN <host_a> <host_b> up\|down` (ONE connectivity events; other event types are ignored; links still up at the end are closed at the last event) |
+| `csv` | With a header: columns `node_a`/`id1`, `node_b`/`id2`, `start`, `end` (optional `bandwidth_bps`, `delay_s`); without: `node_a,node_b,start,end` |
+| `table` | `node_a node_b start end [ignored...]` separated by whitespace (Haggle/Infocom/CRAWDAD style) |
+
+Hosts are mapped to `node-0`… in sorted order, times are multiplied by `--trace-time-scale` (e.g. `0.001` for milliseconds) and shifted so the first contact starts at 0. Zero-length, inverted and self-contacts are skipped and counted. `--contact-trace` and `--contact-plan` are mutually exclusive, and the number of nodes comes from the trace.

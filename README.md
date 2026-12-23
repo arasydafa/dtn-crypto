@@ -370,6 +370,17 @@ python run_simulation.py --nodes 4 --duration 3600 --contact-plan scenarios/cont
 
 Node ids are `node-0` … `node-<N-1>`. Contacts after the simulation duration are dropped, and a contact that outlasts it is clipped. Bundles are only forwarded at the start of a contact, so bundles created mid-contact wait for the next one.
 
+### Real Contact Traces
+
+Evaluate routing on real encounters instead of random contacts. `--contact-trace` accepts ONE connectivity events (`<time> CONN <a> <b> up|down`), CSV, or whitespace tables (`node_a node_b start end`, as in the Haggle/Infocom/CRAWDAD contact datasets). Hosts become `node-0`…`node-N-1` (sorted, numerically when all ids are numbers) and times are shifted to start at 0.
+
+```bash
+python run_simulation.py --contact-trace scenarios/sample_trace_one.txt --duration 7200 --compare --runs 10
+python run_simulation.py --contact-trace haggle.txt --trace-format table --trace-time-scale 1 ...
+```
+
+`scenarios/sample_trace_one.txt` is a small **synthetic** trace (two communities, 8 hosts) for trying the feature; it is not a real dataset. With a fixed trace, `--runs` varies only the message workload (seeds), so the confidence intervals reflect workload variability, not mobility variability; use several traces to capture that. Details are in [docs/simulator/scenarios.md](docs/simulator/scenarios.md).
+
 ### Custom Configuration
 
 ```bash
