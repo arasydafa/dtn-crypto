@@ -2,8 +2,11 @@
  * @module api/client
  * @description HTTP and WebSocket client for communicating with the DTN Crypto Simulator backend.
  *
- * All API calls go through this module. The base URL defaults to `http://localhost:8000`
- * but can be overridden via the `VITE_API_URL` environment variable.
+ * All API calls go through this module. By default requests are same-origin
+ * (relative URLs): in production the FastAPI server serves this SPA, and in
+ * development Vite proxies `/simulate`, `/scenarios`, `/health` and `/ws` to
+ * the backend. Set `VITE_API_URL` (e.g. `http://localhost:8000`) to point the
+ * client at a backend on another origin.
  *
  * @example
  * ```typescript
@@ -19,8 +22,8 @@
 
 import type { SimulationConfig, SimulationResult, ScenarioInfo } from "../types";
 
-/** Base URL for the FastAPI backend. Defaults to `http://localhost:8000`. */
-const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+/** Base URL for the FastAPI backend. Empty (same-origin) unless `VITE_API_URL` is set. */
+const API: string = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
 
 /**
  * Run a simulation via the REST API.
@@ -85,8 +88,8 @@ export async function getScenarios(): Promise<ScenarioInfo[]> {
 /**
  * Construct the WebSocket URL for real-time simulation streaming.
  *
- * Converts the HTTP base URL to a WebSocket URL by replacing `http` with `ws`
- * and appending the `/ws/live` path.
+ * Same-origin by default (`ws:` on http pages, `wss:` on https pages). If
+ * `VITE_API_URL` is set, its scheme is mapped (`http` to `ws`, `https` to `wss`).
  *
  * @returns WebSocket URL string (e.g., `"ws://localhost:8000/ws/live"`).
  *
@@ -103,5 +106,7 @@ export async function getScenarios(): Promise<ScenarioInfo[]> {
  * ```
  */
 export function getWsUrl(): string {
-    return API.replace("http", "ws") + "/ws/live";
+    if (API) return API.replace(/^http/, "ws") + "/ws/live";
+    const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+    return `${scheme}://${window.location.host}/ws/live`;
 }
