@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- Tidier charts panel: the delivery ratio is a ring gauge with a delivered/in-transit/expired/dropped breakdown, all chart cards share one height (the 3-column layout never applied because of a stray `}` in the class name), Network Statistics is compact, and the graph refits when its canvas is resized
 - README demo: replay GIF and dark/light screenshots (`docs/assets/`)
 - **Responsive UI**: below 768 px the sidebar is a drawer (closed by default, closes on Run), the header collapses to icons, the results strip scrolls horizontally under the toolbar, and the legend/speed selector are hidden; checked at 390 px and 768 px
 - **Node inspector is a docked side panel** (like the bundle inspector) instead of a blocking modal, so other nodes stay clickable

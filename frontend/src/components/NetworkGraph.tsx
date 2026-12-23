@@ -453,6 +453,14 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         };
         fitRef.current = fitToView;
 
+        // Refit when the canvas size changes (dragging the bottom panel, resizing the window).
+        let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+        const resizeObserver = new ResizeObserver(() => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(fitToView, 200);
+        });
+        resizeObserver.observe(container);
+
         // Double-click to fit the graph to the view
         svg.on("dblclick.zoom", () => fitToView());
 
@@ -586,6 +594,8 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
 
         return () => {
             window.removeEventListener("resize", handleResize);
+            resizeObserver.disconnect();
+            clearTimeout(resizeTimer);
             simulation.stop();
         };
     }, [numNodes, renderGraph]);

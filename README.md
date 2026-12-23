@@ -26,9 +26,9 @@ dtn-crypto provides layered cryptographic protection for DTN bundle payloads, co
 
 ![Replaying a simulation: bundles spreading across the network, with a compromised relay tampering with traffic](docs/assets/replay.gif)
 
-*Replaying a finished run on the graph (epidemic routing, 10 nodes, 20% of the nodes tamper with the bundles they relay). The results strip shows that every modified bundle that reached a destination was rejected.*
+*Replaying a finished run on the graph (epidemic routing, 10 nodes, 20% of the nodes tamper with the bundles they relay; ring gauge, charts and results strip update with the run). The results strip shows that every modified bundle that reached a destination was rejected.*
 
-| Dark theme: node inspector docked beside the graph | Light theme |
+| Dark theme | Light theme |
 |---|---|
 | ![Dark theme](docs/assets/screenshot-dark.jpg) | ![Light theme](docs/assets/screenshot-light.jpg) |
 
