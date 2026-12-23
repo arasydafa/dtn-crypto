@@ -516,6 +516,11 @@ class SimulationEngine:
                 if bundle.integrity_verified is False:
                     reason = "integrity_fail"
                     event_type = "INTEGRITY_FAIL"
+                    # The metrics collector counts failures on the registered
+                    # master bundle, not on this per-node copy.
+                    master_bundle = self._all_bundles.get(bundle.bundle_id)
+                    if master_bundle is not None:
+                        master_bundle.integrity_verified = False
                 else:
                     reason = "policy_mismatch"
                     event_type = "DECRYPT_FAIL"
