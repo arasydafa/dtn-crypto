@@ -51,6 +51,30 @@ class BaseRouter(abc.ABC):
             bundle transfers to execute.
         """
 
+    def plan(
+        self,
+        node_a: Node,
+        node_b: Node,
+        current_time: float,
+    ) -> list[tuple[str, str, SimBundle]]:
+        """Plan transfers for two nodes that are *already* in contact.
+
+        Called when a bundle is created or received while a contact is active.
+        Unlike :meth:`on_contact` it must not update encounter state (e.g.
+        PRoPHET predictabilities), which only changes when contacts begin.
+        The default delegates to :meth:`on_contact`, which is correct for
+        routers without encounter state.
+
+        Args:
+            node_a: First node of the active contact.
+            node_b: Second node of the active contact.
+            current_time: Current simulation time in seconds.
+
+        Returns:
+            Transfers to attempt, as for :meth:`on_contact`.
+        """
+        return self.on_contact(node_a, node_b, current_time)
+
     def on_transfer_result(  # noqa: B027
         self,
         sender: Node,

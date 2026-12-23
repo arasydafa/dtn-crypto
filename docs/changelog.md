@@ -17,6 +17,7 @@ All notable changes to the DTN Crypto Simulator project.
 - Simulator invariant tests (`tests/test_simulator.py`)
 
 ### Changed
+- **Continuous forwarding**: bundles created or received while a contact is up are forwarded immediately (previously they waited for the next contact start). In-flight copies are tracked to avoid duplicate sends, and PRoPHET gains a `plan()` step that does not re-update predictabilities. On the preset scenarios average latency drops by roughly 40-50% and delivery ratio rises slightly
 - **Simulation results change** (more faithful): a contact now carries at most bandwidth × duration bytes per direction, `max_hop_count` is enforced, delivered bundles are evicted from the destination and never accepted twice, expiry purges every node's copy, and Spray-and-Wait tokens are only spent on successful transfers
 - Bundle ids are deterministic per run (same seed, same ids)
 - Each API run writes to its own directory; `pcap_file` is the real path

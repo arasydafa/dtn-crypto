@@ -24,6 +24,7 @@ import random
 import threading
 import time as wallclock
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 from simulator.attacks import (
@@ -49,6 +50,24 @@ from simulator.scenarios import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class _Contact:
+    """Link state of a contact that is currently up.
+
+    Each direction is a serial link: bundles are sent back to back, and a bundle
+    must be fully transmitted before ``end``. ``sending_until`` remembers when
+    each sender's link becomes free, across the bundles planned at different
+    times during the same contact.
+    """
+
+    a: str
+    b: str
+    end: float
+    bandwidth_bps: float
+    delay_s: float
+    sending_until: dict[str, float] = field(default_factory=dict)
 
 
 class SimulationCancelledError(Exception):
@@ -188,7 +207,7 @@ class SimulationEngine:
         self.current_time: float = 0.0
         self.nodes: dict[str, Node] = {}
         self._event_queue: list[SimEvent] = []
-        self._active_contacts: set[tuple[str, str]] = set()
+        self._contacts: dict[int, _Contact] = {}
         self._all_bundles: dict[str, SimBundle] = {}
 
         # Subsystems
@@ -380,13 +399,14 @@ class SimulationEngine:
                 seed=self.seed,
             )
 
-        for contact in contacts:
+        for cid, contact in enumerate(contacts):
             heapq.heappush(
                 self._event_queue,
                 SimEvent(
                     time=contact.time,
                     event_type=EventType.CONTACT_START,
                     data={
+                        "cid": cid,
                         "node_a": contact.node_a,
                         "node_b": contact.node_b,
                         "duration": contact.duration,
@@ -401,6 +421,7 @@ class SimulationEngine:
                     time=contact.time + contact.duration,
                     event_type=EventType.CONTACT_END,
                     data={
+                        "cid": cid,
                         "node_a": contact.node_a,
                         "node_b": contact.node_b,
                     },
@@ -445,8 +466,21 @@ class SimulationEngine:
         if node_a is None or node_b is None:
             return
 
-        contact_key = (min(node_a_id, node_b_id), max(node_a_id, node_b_id))
-        self._active_contacts.add(contact_key)
+        # Link parameters: per-contact values (contact plans) override the scenario's.
+        bandwidth_bps = event.data.get("bandwidth_bps")
+        if bandwidth_bps is None:
+            bandwidth_bps = self._params.get("link_bandwidth_bps", 100_000)
+        delay_s = event.data.get("delay_s")
+        if delay_s is None:
+            delay_s = self._params.get("propagation_delay_s", 0.0)
+        contact = _Contact(
+            a=node_a_id,
+            b=node_b_id,
+            end=self.current_time + event.data.get("duration", 0),
+            bandwidth_bps=bandwidth_bps,
+            delay_s=delay_s,
+        )
+        self._contacts[event.data["cid"]] = contact
 
         evt = {
             "type": "CONTACT_START",
@@ -472,51 +506,59 @@ class SimulationEngine:
             ):
                 self._inject_forgery(participant)
 
-        # Run routing algorithm
+        # Run routing algorithm (this is also where encounter state is updated)
         transfers = self.router.on_contact(node_a, node_b, self.current_time)
+        self._dispatch(contact, transfers)
 
-        # Link parameters: per-contact values (contact plans) override the scenario's.
-        bandwidth_bps = event.data.get("bandwidth_bps")
-        if bandwidth_bps is None:
-            bandwidth_bps = self._params.get("link_bandwidth_bps", 100_000)
-        delay_s = event.data.get("delay_s")
-        if delay_s is None:
-            delay_s = self._params.get("propagation_delay_s", 0.0)
-        contact_end = self.current_time + event.data.get("duration", 0)
+    def _dispatch(self, contact: _Contact, transfers: list[tuple[str, str, SimBundle]]) -> None:
+        """Put planned transfers on the contact's serial links and schedule their arrival.
 
-        # Each direction is a serial link: bundles are sent back to back, and a
-        # bundle must be fully transmitted before the contact ends. It then
-        # needs ``delay_s`` more to propagate before the receiver has it.
-        sending_until: dict[str, float] = {}
-
+        A transfer that cannot be sent (hop limit, or it would not finish before
+        the contact ends) is refused immediately; the others occupy the link and
+        arrive after their transmission time plus the propagation delay.
+        """
         for from_id, to_id, bundle in transfers:
             receiver = self.nodes.get(to_id)
             sender = self.nodes.get(from_id)
             if receiver is None or sender is None:
                 continue
 
-            tx_s = bundle.payload_size_bytes * 8 / bandwidth_bps if bandwidth_bps > 0 else 0.0
-            tx_start = sending_until.get(from_id, self.current_time)
+            bandwidth = contact.bandwidth_bps
+            tx_s = bundle.payload_size_bytes * 8 / bandwidth if bandwidth > 0 else 0.0
+            tx_start = max(contact.sending_until.get(from_id, 0.0), self.current_time)
             tx_end = tx_start + tx_s
-            if bundle.is_hop_limited() or tx_end > contact_end + 1e-9:
+            if bundle.is_hop_limited() or tx_end > contact.end + 1e-9:
                 self.router.on_transfer_result(sender, receiver, bundle, False)
                 continue
 
-            sending_until[from_id] = tx_end
+            contact.sending_until[from_id] = tx_end
+            receiver.inbound.add(bundle.bundle_id)  # in flight: do not send it again
             heapq.heappush(
                 self._event_queue,
                 SimEvent(
-                    time=tx_end + delay_s,
+                    time=tx_end + contact.delay_s,
                     event_type=EventType.BUNDLE_ARRIVE,
                     data={
                         "from": from_id,
                         "to": to_id,
                         "bundle": bundle,
                         "tx_ms": tx_s * 1000,
-                        "delay_s": delay_s,
+                        "delay_s": contact.delay_s,
                     },
                 ),
             )
+
+    def _forward_during_contacts(self, node: Node) -> None:
+        """Offer ``node``'s bundles to its peers over the contacts that are up now.
+
+        Called when a bundle is created at, or arrives at, a node while it has
+        active contacts, so it need not wait for the next contact to start.
+        """
+        for contact in list(self._contacts.values()):
+            if node.node_id not in (contact.a, contact.b):
+                continue
+            node_a, node_b = self.nodes[contact.a], self.nodes[contact.b]
+            self._dispatch(contact, self.router.plan(node_a, node_b, self.current_time))
 
     def _handle_bundle_arrive(self, event: SimEvent) -> None:
         """Handle a BUNDLE_ARRIVE event: a transmitted copy reaches its receiver."""
@@ -526,6 +568,8 @@ class SimulationEngine:
         tx_ms: float = event.data["tx_ms"]
         sender = self.nodes[from_id]
         receiver = self.nodes[to_id]
+
+        receiver.inbound.discard(bundle.bundle_id)
 
         # A tampering relay modifies the copy it forwards (never its own buffer).
         if self._attackers.get(from_id) == "tamper" and from_id != bundle.source:
@@ -606,13 +650,13 @@ class SimulationEngine:
 
         if to_id == bundle.destination:
             self._handle_delivery(bundle, receiver)
+        self._forward_during_contacts(receiver)
 
     def _handle_contact_end(self, event: SimEvent) -> None:
         """Handle a CONTACT_END event."""
         node_a_id = event.data["node_a"]
         node_b_id = event.data["node_b"]
-        contact_key = (min(node_a_id, node_b_id), max(node_a_id, node_b_id))
-        self._active_contacts.discard(contact_key)
+        self._contacts.pop(event.data["cid"], None)
 
         evt = {
             "type": "CONTACT_END",
@@ -734,6 +778,9 @@ class SimulationEngine:
                     data={"bundle_id": bundle.bundle_id},
                 ),
             )
+
+        # A new bundle can use the contacts the source has right now.
+        self._forward_during_contacts(source_node)
 
     def _handle_delivery(self, bundle: SimBundle, dest_node: Node) -> None:
         """Handle bundle delivery at the destination."""

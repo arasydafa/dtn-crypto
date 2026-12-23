@@ -368,7 +368,7 @@ Instead of random contacts you can supply a **contact plan** (scheduled contacts
 python run_simulation.py --nodes 4 --duration 3600 --contact-plan scenarios/contact_plan_example.json
 ```
 
-Node ids are `node-0` … `node-<N-1>`. Contacts after the simulation duration are dropped, and a contact that outlasts it is clipped. Bundles are only forwarded at the start of a contact, so bundles created mid-contact wait for the next one.
+Node ids are `node-0` … `node-<N-1>`. Contacts after the simulation duration are dropped, and a contact that outlasts it is clipped. Forwarding is continuous: bundles are offered when a contact starts, and again whenever a node creates or receives a bundle while a contact is up, so a bundle can cross several links of an overlapping window. In-flight copies are tracked so the same bundle is never sent to a peer twice.
 
 ### Real Contact Traces
 
