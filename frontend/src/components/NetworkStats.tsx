@@ -31,6 +31,9 @@ export default function NetworkStats({ metrics, events }: Props) {
     [`${(metrics.bundle_drop_rate * 100).toFixed(1)}%`, "Drop Rate"],
   ];
 
+  // Attack counters (only present when nodes were compromised): ground truth vs detection.
+  const attackStats = Object.entries(metrics.attacks ?? {});
+
   return (
     <Card className="overflow-auto">
       <h3 className="mb-1.5 text-[10px] uppercase tracking-wider text-ot-muted">Network Statistics</h3>
@@ -42,6 +45,19 @@ export default function NetworkStats({ metrics, events }: Props) {
           </div>
         ))}
       </div>
+      {attackStats.length > 0 && (
+        <>
+          <h3 className="mb-1.5 mt-3 text-[10px] uppercase tracking-wider text-ot-muted">Attack Activity</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {attackStats.map(([name, value]) => (
+              <div key={name} className="rounded-ot-md bg-ot-bg px-3 py-2.5 text-center">
+                <div className="text-xl font-bold text-navy-text">{value}</div>
+                <div className="mt-0.5 text-[10px] uppercase tracking-wider text-ot-muted">{name.replace(/_/g, " ")}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </Card>
   );
 }

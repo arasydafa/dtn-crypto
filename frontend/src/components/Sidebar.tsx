@@ -167,6 +167,46 @@ export default function Sidebar({
                     <option value="spray">Spray-and-Wait (Binary)</option>
                 </Select>
 
+                <Select
+                    label="CP-ABE Backend"
+                    value={config.cpabe_backend ?? "simulated"}
+                    onChange={(e) =>
+                        onConfigChange({
+                            cpabe_backend: e.target.value as NonNullable<SimulationConfig["cpabe_backend"]>,
+                        })
+                    }
+                >
+                    <option value="simulated">Simulated (fast, NOT secure)</option>
+                    <option value="bsw07">Real BSW07 (slow; ≤20 nodes, ≤1800 s, ≤2 msg/min)</option>
+                </Select>
+
+                <Select
+                    label="Simulated Attack"
+                    value={config.attack ?? ""}
+                    onChange={(e) =>
+                        onConfigChange({
+                            attack: (e.target.value || null) as SimulationConfig["attack"],
+                        })
+                    }
+                >
+                    <option value="">None (honest network)</option>
+                    <option value="blackhole">Blackhole (drops relayed bundles)</option>
+                    <option value="tamper">Tamper (modifies relayed bundles)</option>
+                    <option value="forge">Forge (claims another source)</option>
+                    <option value="insider">Insider (reads policy-denied bundles)</option>
+                </Select>
+
+                {config.attack && (
+                    <Slider
+                        label={`Compromised Nodes (${Math.round((config.attacker_fraction ?? 0.2) * 100)}%)`}
+                        showValue={false}
+                        min={5}
+                        max={50}
+                        value={Math.round((config.attacker_fraction ?? 0.2) * 100)}
+                        onChange={(v) => onConfigChange({ attacker_fraction: v / 100 })}
+                    />
+                )}
+
                 <Slider
                     label={`Node Count (${config.nodes})`}
                     showValue={false}

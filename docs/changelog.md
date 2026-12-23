@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **Web UI controls** for the CP-ABE backend and simulated attacks (with a compromised-node slider), an Attack Activity panel, and ATTACK_* / rejection events in the event log
 - **Contact-trace import** (`--contact-trace`, ONE/CSV/table formats, `--trace-format`, `--trace-time-scale`) with a synthetic sample trace
 - **Attack simulation** (`--attack blackhole|tamper|forge|insider`, API `attack`/`attacker_fraction`): compromised-node behaviours with ground-truth detection metrics (`metrics.attacks`), reported in batch tables
 - **Authenticated bundles**: the immutable header is bound to the outer ciphertext as AEAD associated data and the source signs header + ciphertext (RSA-PSS); destinations verify the claimed source. New `BundleAuthenticationError`/`BundlePolicyError`
