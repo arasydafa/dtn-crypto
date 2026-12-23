@@ -35,10 +35,10 @@ from enum import IntEnum
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from .cpabe import (
+    CPABEBackend,
     CPABECiphertext,
     CPABEDecryptionError,
     CPABEPublicParams,
-    CPABEService,
     CPABEUserKey,
     Policy,
 )
@@ -189,7 +189,7 @@ class SecureBundle:
         rsa_private_key: rsa.RSAPrivateKey,
         cpabe_user_key: CPABEUserKey,
         cpabe_public_params: CPABEPublicParams,
-        cpabe_service: CPABEService,
+        cpabe_service: CPABEBackend,
     ) -> bytes:
         """Decrypt the bundle payload through both cryptographic layers.
 
@@ -309,7 +309,7 @@ class BundleBuilder:
 
     def __init__(
         self,
-        cpabe_service: CPABEService,
+        cpabe_service: CPABEBackend,
         cpabe_public_params: CPABEPublicParams,
     ) -> None:
         """Initialize the BundleBuilder.

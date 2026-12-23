@@ -40,6 +40,7 @@ from .bundle import (
     SecureBundle,
 )
 from .cpabe import (
+    CPABEBackend,
     CPABECiphertext,
     CPABEDecryptionError,
     CPABEMasterKey,
@@ -49,6 +50,7 @@ from .cpabe import (
     Policy,
     PolicyAttributeMatcher,
     PolicyParseError,
+    get_cpabe_service,
 )
 from .rsa_aes import (
     HybridCiphertext,
@@ -73,6 +75,7 @@ __all__ = [
     "BundleIntegrityError",
     "BundleMetadata",
     "BundlePriority",
+    "CPABEBackend",
     "CPABECiphertext",
     "CPABEDecryptionError",
     "CPABEMasterKey",
@@ -92,6 +95,7 @@ __all__ = [
     "deserialize_public_key",
     "generate_aes_key",
     "generate_rsa_keypair",
+    "get_cpabe_service",
     "hybrid_decrypt",
     "hybrid_encrypt",
     "serialize_private_key",

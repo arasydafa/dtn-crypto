@@ -14,8 +14,10 @@
 """Ciphertext-Policy Attribute-Based Encryption (CP-ABE) module.
 
 .. warning::
-    SIMULATION ONLY — NOT SECURE. This is a functional stand-in for CP-ABE,
-    not a pairing-based implementation. Policies are NOT cryptographically
+    SIMULATION ONLY — NOT SECURE. This module's ``CPABEService`` is a
+    functional stand-in for CP-ABE, not a pairing-based implementation. For real
+    cryptographic policy enforcement use ``get_cpabe_service("bsw07")``
+    (see ``dtn_crypto.cpabe_bsw07``). Policies are NOT cryptographically
     enforced: the policy key is derived from public parameters, so anyone
     holding the public parameters and a ciphertext can decrypt it, and a user
     can edit the attribute list on their own key. Do not use it to protect
@@ -38,6 +40,7 @@ import hmac
 import os
 import re
 from dataclasses import dataclass
+from typing import Protocol
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -558,3 +561,63 @@ class CPABEService:
             raise CPABEDecryptionError(f"Decryption failed: {e}") from e
 
         return plaintext
+
+
+class CPABEBackend(Protocol):
+    """Interface shared by all CP-ABE implementations in this package."""
+
+    def setup(self, key_id: str | None = None) -> tuple[CPABEMasterKey, CPABEPublicParams]:
+        """Create the master key and public parameters."""
+        ...
+
+    def keygen(
+        self,
+        master_key: CPABEMasterKey,
+        public_params: CPABEPublicParams,
+        attributes: list[str],
+        user_id: str | None = None,
+    ) -> CPABEUserKey:
+        """Issue a user key for an attribute set."""
+        ...
+
+    def encrypt(
+        self, plaintext: bytes, public_params: CPABEPublicParams, policy: Policy
+    ) -> CPABECiphertext:
+        """Encrypt under an access policy."""
+        ...
+
+    def decrypt(
+        self,
+        cpabe_ct: CPABECiphertext,
+        user_key: CPABEUserKey,
+        public_params: CPABEPublicParams,
+    ) -> bytes:
+        """Decrypt with an attribute key."""
+        ...
+
+
+CPABE_BACKENDS = ("simulated", "bsw07")
+
+
+def get_cpabe_service(backend: str = "simulated") -> CPABEBackend:
+    """Create a CP-ABE service by backend name.
+
+    Args:
+        backend: ``"simulated"`` (fast stand-in, NOT secure; the default) or
+            ``"bsw07"`` (real Bethencourt-Sahai-Waters CP-ABE; slow, needs the
+            ``abe`` extra: ``pip install 'dtn-crypto[abe]'``).
+
+    Returns:
+        A service implementing :class:`CPABEBackend`.
+
+    Raises:
+        ValueError: If the backend name is unknown.
+        ImportError: If ``bsw07`` is requested but py_ecc is not installed.
+    """
+    if backend == "simulated":
+        return CPABEService()
+    if backend == "bsw07":
+        from .cpabe_bsw07 import BSW07CPABEService
+
+        return BSW07CPABEService()
+    raise ValueError(f"Unknown CP-ABE backend '{backend}'. Available: {', '.join(CPABE_BACKENDS)}")
