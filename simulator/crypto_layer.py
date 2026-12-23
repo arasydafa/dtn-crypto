@@ -16,7 +16,13 @@ from __future__ import annotations
 import logging
 import time
 
-from dtn_crypto.bundle import BundleBuilder, BundleIntegrityError
+from dtn_crypto.bundle import (
+    BundleAuthenticationError,
+    BundleBuilder,
+    BundleIntegrityError,
+    BundlePolicyError,
+    BundlePriority,
+)
 from dtn_crypto.cpabe import (
     CPABEBackend,
     CPABEDecryptionError,
@@ -105,15 +111,18 @@ class CryptoLayer:
         self,
         bundle: SimBundle,
         dest_node: Node,
+        source_node: Node | None = None,
     ) -> None:
         """Encrypt a bundle's payload for the destination node.
 
-        Applies dual-layer encryption (CP-ABE inner + RSA-AES outer)
-        and records the encryption time.
+        Applies dual-layer encryption (CP-ABE inner + RSA-AES outer), binds the
+        immutable header to the ciphertext, signs the bundle with the source
+        node's key, and records the encryption time.
 
         Args:
             bundle: The simulation bundle to encrypt.
             dest_node: The destination node (need its public key).
+            source_node: The sending node; if given, it signs the bundle.
         """
         if not bundle.payload:
             return
@@ -142,9 +151,14 @@ class CryptoLayer:
                 dest_public_key=dest_node.rsa_public_key,
                 policy=policy,
                 ttl=bundle.ttl,
+                priority=BundlePriority(bundle.priority),
+                max_hop_count=bundle.max_hop_count,
                 bundle_id=bundle.bundle_id,
                 creation_time=bundle.creation_time,
+                source_private_key=source_node.rsa_private_key if source_node else None,
             )
+            bundle.signature = secure_bundle.signature
+            bundle.authenticated = secure_bundle.metadata.authenticated
             bundle.encrypted_payload = secure_bundle.encrypted_payload
             bundle.payload_hash = secure_bundle.metadata.payload_hash
         except Exception:
@@ -158,19 +172,26 @@ class CryptoLayer:
         self,
         bundle: SimBundle,
         dest_node: Node,
+        source_node: Node | None = None,
     ) -> bytes | None:
         """Decrypt a bundle's payload at the destination node.
 
-        Removes both RSA-AES and CP-ABE encryption layers and records
-        decryption time.
+        Verifies the source signature (when the source node is given), then
+        removes the RSA-AES and CP-ABE layers and records decryption time. On
+        failure ``bundle.decrypt_failure`` says why: ``"authentication_fail"``
+        (forged or modified in transit), ``"integrity_fail"`` (plaintext hash
+        mismatch), ``"policy_mismatch"`` (CP-ABE refused) or ``"error"``.
 
         Args:
             bundle: The simulation bundle to decrypt.
             dest_node: The destination node performing decryption.
+            source_node: The claimed source node, whose public key verifies the
+                signature.
 
         Returns:
             Decrypted plaintext bytes, or None if decryption fails.
         """
+        bundle.decrypt_failure = None
         if bundle.encrypted_payload is None:
             return bundle.payload if bundle.payload else None
 
@@ -194,21 +215,34 @@ class CryptoLayer:
                 destination=bundle.destination,
                 creation_time=bundle.creation_time,
                 ttl=bundle.ttl,
+                priority=BundlePriority(bundle.priority),
+                max_hop_count=bundle.max_hop_count,
                 is_encrypted=True,
                 crypto_layers=["cpabe", "rsa_aes"],
                 payload_hash=bundle.payload_hash,
+                authenticated=bundle.authenticated,
             )
             secure_bundle = SecureBundle(
                 metadata=metadata,
                 encrypted_payload=bundle.encrypted_payload,
                 cpabe_policy=bundle.cpabe_policy,
+                signature=bundle.signature,
             )
             plaintext = secure_bundle.decrypt_payload(
                 dest_node.rsa_private_key,
                 dest_node.cpabe_user_key,
                 self._public_params,
                 self._cpabe_service,
+                source_public_key=source_node.rsa_public_key if source_node else None,
             )
+        except BundleAuthenticationError:
+            logger.warning(
+                "Authentication failed for bundle %s at node %s (forged or modified)",
+                bundle.bundle_id,
+                dest_node.node_id,
+            )
+            bundle.decrypt_failure = "authentication_fail"
+            return None
         except BundleIntegrityError:
             logger.warning(
                 "SHA-256 integrity check failed for bundle %s at node %s",
@@ -216,13 +250,15 @@ class CryptoLayer:
                 dest_node.node_id,
             )
             bundle.integrity_verified = False
+            bundle.decrypt_failure = "integrity_fail"
             return None
-        except CPABEDecryptionError:
+        except (BundlePolicyError, CPABEDecryptionError):
             logger.debug(
                 "CP-ABE policy mismatch for bundle %s at node %s",
                 bundle.bundle_id,
                 dest_node.node_id,
             )
+            bundle.decrypt_failure = "policy_mismatch"
             return None
         except Exception:
             logger.debug(
@@ -230,6 +266,7 @@ class CryptoLayer:
                 bundle.bundle_id,
                 dest_node.node_id,
             )
+            bundle.decrypt_failure = "error"
             return None
 
         elapsed_ms = (time.perf_counter() - start) * 1000

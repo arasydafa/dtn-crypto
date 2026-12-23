@@ -33,8 +33,9 @@ def _run(tmp_path, **kwargs):  # type: ignore[no-untyped-def]
 def test_integrity_failures_are_counted(tmp_path) -> None:  # type: ignore[no-untyped-def]
     """A failed integrity check at delivery shows up in the metrics."""
 
-    def tampered(self, bundle, dest_node):  # type: ignore[no-untyped-def]
+    def tampered(self, bundle, dest_node, source_node=None):  # type: ignore[no-untyped-def]
         bundle.integrity_verified = False
+        bundle.decrypt_failure = "integrity_fail"
         return None
 
     with mock.patch.object(CryptoLayer, "decrypt_bundle", tampered):

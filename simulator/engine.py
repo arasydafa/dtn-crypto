@@ -528,7 +528,7 @@ class SimulationEngine:
             self.router.init_bundle_tokens(bundle)
 
         if self._crypto is not None:
-            self._crypto.encrypt_bundle(bundle, dest_node)
+            self._crypto.encrypt_bundle(bundle, dest_node, source_node)
 
         # Compute payload size for transmission time calculation
         if bundle.encrypted_payload is not None:
@@ -609,11 +609,15 @@ class SimulationEngine:
             return
 
         if self._crypto is not None and bundle.encrypted_payload is not None:
-            plaintext = self._crypto.decrypt_bundle(bundle, dest_node)
+            plaintext = self._crypto.decrypt_bundle(
+                bundle, dest_node, self.nodes.get(bundle.source)
+            )
             if plaintext is None:
-                # Distinguish integrity failure from policy mismatch
-                if bundle.integrity_verified is False:
-                    reason = "integrity_fail"
+                # Distinguish modified/forged data from a policy refusal.
+                reason = bundle.decrypt_failure or (
+                    "integrity_fail" if bundle.integrity_verified is False else "policy_mismatch"
+                )
+                if reason in ("integrity_fail", "authentication_fail"):
                     event_type = "INTEGRITY_FAIL"
                     # The metrics collector counts failures on the registered
                     # master bundle, not on this per-node copy.
@@ -621,7 +625,6 @@ class SimulationEngine:
                     if master_bundle is not None:
                         master_bundle.integrity_verified = False
                 else:
-                    reason = "policy_mismatch"
                     event_type = "DECRYPT_FAIL"
                 self._metrics.log_event(
                     event_type,
