@@ -99,8 +99,8 @@ export default function TopNav({
   onWiki,
 }: Props) {
   return (
-    <header className="flex h-14 flex-shrink-0 items-center justify-between gap-3 border-b border-ot-border bg-ot-bg px-4">
-      <div className="flex items-center gap-3">
+    <header className="flex h-14 flex-shrink-0 items-center justify-between gap-2 border-b border-ot-border bg-ot-bg px-2 sm:gap-3 sm:px-4">
+      <div className="flex min-w-0 items-center gap-1 sm:gap-3">
         <Tooltip content={sidebarCollapsed ? "Expand sidebar (Ctrl+S)" : "Collapse sidebar (Ctrl+S)"}>
           <Button
             variant="ghost"
@@ -111,12 +111,12 @@ export default function TopNav({
           />
         </Tooltip>
         <div className="flex items-baseline gap-1.5">
-          <span className="text-base font-bold tracking-tight text-ot-text">DTN Crypto</span>
-          <span className="text-[11px] font-medium text-ot-muted">Simulator v0.2</span>
+          <span className="whitespace-nowrap text-base font-bold tracking-tight text-ot-text">DTN Crypto</span>
+          <span className="hidden text-[11px] font-medium text-ot-muted lg:inline">Simulator v0.2</span>
         </div>
       </div>
 
-      <div className="flex items-center">
+      <div className="hidden items-center sm:flex">
         <Badge tone={statusTone(status)}>
           <span
             aria-hidden
@@ -130,11 +130,11 @@ export default function TopNav({
                     : "bg-ot-muted"
             }`}
           />
-          {statusText}
+          <span className="max-w-[34vw] truncate">{statusText}</span>
         </Badge>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1 sm:gap-1.5">
         <Tooltip content="Toggle theme">
           <Button
             variant="ghost"
@@ -145,6 +145,7 @@ export default function TopNav({
           />
         </Tooltip>
 
+        <span className="hidden md:inline-flex">
         <Tooltip content="DTN Crypto Wiki">
           <Button
             variant="ghost"
@@ -154,7 +155,9 @@ export default function TopNav({
             aria-label="Open wiki"
           />
         </Tooltip>
+        </span>
 
+        <span className="hidden md:inline-flex">
         <Tooltip content={isFullscreen ? "Exit fullscreen (F11)" : "Fullscreen (F11)"}>
           <Button
             variant="ghost"
@@ -164,7 +167,9 @@ export default function TopNav({
             aria-label="Toggle fullscreen"
           />
         </Tooltip>
+        </span>
 
+        <span className="hidden md:inline-flex">
         <Tooltip content={bottomPanelOpen ? "Hide panel (Ctrl+B)" : "Show panel (Ctrl+B)"}>
           <Button
             variant="ghost"
@@ -174,6 +179,7 @@ export default function TopNav({
             aria-label="Toggle bottom panel"
           />
         </Tooltip>
+        </span>
 
         <Tooltip content="Export results">
           <Button
@@ -182,14 +188,15 @@ export default function TopNav({
             disabled={!hasResult}
             onClick={onExport}
             icon={<Download size={16} aria-hidden />}
+            aria-label="Export results"
           >
-            Export
+            <span className="hidden sm:inline">Export</span>
           </Button>
         </Tooltip>
 
         <Tooltip content="Reset simulation">
-          <Button variant="secondary" size="sm" onClick={onReset} icon={<RotateCcw size={16} aria-hidden />}>
-            Reset
+          <Button variant="secondary" size="sm" onClick={onReset} icon={<RotateCcw size={16} aria-hidden />} aria-label="Reset simulation">
+            <span className="hidden sm:inline">Reset</span>
           </Button>
         </Tooltip>
 

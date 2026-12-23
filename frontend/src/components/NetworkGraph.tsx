@@ -438,7 +438,8 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             const xs = ns.map((n) => n.x as number);
             const ys = ns.map((n) => n.y as number);
             const minX = Math.min(...xs) - 70, maxX = Math.max(...xs) + 70;
-            const minY = Math.min(...ys) - 60, maxY = Math.max(...ys) + 85;
+            // On narrow screens the results strip sits under the toolbar and needs extra room.
+            const minY = Math.min(...ys) - (w < 768 ? 145 : 60), maxY = Math.max(...ys) + 85;
             const k = Math.max(0.3, Math.min(2.2, Math.min(w / (maxX - minX), h / (maxY - minY))));
             const tx = w / 2 - (k * (minX + maxX)) / 2;
             const ty = h / 2 - (k * (minY + maxY)) / 2;
@@ -938,7 +939,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                 className="pointer-events-none absolute z-[100] hidden max-w-[280px] rounded-ot-md border border-ot-border bg-ot-bg px-4 py-3 text-xs shadow-ot-lg"
                 style={{ display: "none" }}
             />
-            <div className="pointer-events-none absolute bottom-4 left-4 z-30 flex gap-4 rounded-ot-md border border-ot-border bg-ot-bg px-4 py-3.5 text-[11px] shadow-ot-md">
+            <div className="pointer-events-none absolute bottom-4 left-4 z-30 hidden gap-4 md:flex rounded-ot-md border border-ot-border bg-ot-bg px-4 py-3.5 text-[11px] shadow-ot-md">
                 <div className="flex flex-col gap-1.5">
                     <div className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-ot-muted">Node Roles</div>
                     <div className="flex items-center gap-2 font-medium text-ot-text">

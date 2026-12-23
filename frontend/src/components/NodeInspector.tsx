@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { NodeDetail, BundleDetail } from "../types";
-import { Modal, Tabs, Badge, Accordion, CodeBlock, Button } from "@omega-os/ui";
-import { Server, Package, KeyRound } from "lucide-react";
+import { Tabs, Badge, Accordion, CodeBlock, Button } from "@omega-os/ui";
+import { Server, Package, KeyRound, X } from "lucide-react";
 
 interface Props {
   node: NodeDetail;
@@ -17,21 +17,30 @@ function StatusBadge({ bundle }: { bundle: BundleDetail }) {
   return <Badge tone="warning">In Transit</Badge>;
 }
 
-export default function NodeInspectorModal({ node, nodeBundles, onSelectBundle, onClose }: Props) {
+/**
+ * Docked side panel with a node's attributes, bundles and crypto credentials.
+ * It sits over the graph (like the bundle inspector) instead of blocking it, so
+ * other nodes can be clicked while it is open.
+ */
+export default function NodeInspector({ node, nodeBundles, onSelectBundle, onClose }: Props) {
   const [activeTab, setActiveTab] = useState("overview");
 
   const inTransit = nodeBundles.filter((b) => !b.delivered && !b.dropped && !b.expired);
   const role = node.attributes.find((a) => a.startsWith("role:"))?.split(":")[1] ?? "node";
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={node.node_id}
-      size="lg"
-      icon={<Server size={16} aria-hidden className="text-ot-muted" />}
+    <aside
+      className="absolute right-3 top-[4.5rem] z-40 flex max-h-[calc(100%-9.5rem)] w-[min(360px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-ot-lg border border-ot-border bg-ot-bg shadow-ot-lg"
+      aria-label={`Node ${node.node_id}`}
     >
-      <div className="flex max-h-[70vh] flex-col gap-3">
+      <div className="flex flex-shrink-0 items-center justify-between gap-2 border-b border-ot-border px-4 py-3.5">
+        <h2 className="flex min-w-0 items-center gap-2 truncate text-sm font-semibold text-ot-text">
+          <Server size={16} aria-hidden className="flex-shrink-0 text-ot-muted" />
+          {node.node_id}
+        </h2>
+        <Button variant="ghost" size="sm" onClick={onClose} icon={<X size={16} aria-hidden />} aria-label="Close inspector" />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
         <div>
           <Badge tone="navy">{role}</Badge>
         </div>
@@ -51,7 +60,7 @@ export default function NodeInspectorModal({ node, nodeBundles, onSelectBundle, 
           ]}
         />
 
-        <div className="overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {activeTab === "overview" && (
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
@@ -157,6 +166,6 @@ export default function NodeInspectorModal({ node, nodeBundles, onSelectBundle, 
           )}
         </div>
       </div>
-    </Modal>
+    </aside>
   );
 }

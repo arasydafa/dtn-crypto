@@ -128,7 +128,7 @@ export default function Sidebar({
 
     if (collapsed) {
         return (
-            <div className="flex w-16 flex-shrink-0 flex-col items-center gap-2 border-r border-ot-border bg-ot-bg py-5">
+            <div className="hidden w-16 flex-shrink-0 flex-col items-center gap-2 border-r border-ot-border bg-ot-bg py-5 md:flex">
                 <Button variant="ghost" size="sm" onClick={onToggleSidebar} icon={<Settings size={16} aria-hidden />} aria-label="Expand sidebar" />
                 <Button variant="ghost" size="sm" onClick={onToggleSidebar} icon={<FileText size={16} aria-hidden />} aria-label="Configuration" />
                 <Button variant="ghost" size="sm" onClick={onToggleSidebar} icon={<Layers size={16} aria-hidden />} aria-label="Scenarios" />
@@ -149,7 +149,10 @@ export default function Sidebar({
     };
 
     return (
-        <div className="flex w-[280px] flex-shrink-0 flex-col gap-5 overflow-y-auto border-r border-ot-border bg-ot-bg p-5">
+        <>
+            {/* Below md the sidebar is a drawer over the graph; tapping the backdrop closes it. */}
+            <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={onToggleSidebar} aria-hidden />
+        <div className="fixed inset-y-0 left-0 z-50 flex w-[min(85vw,300px)] flex-shrink-0 flex-col gap-5 overflow-y-auto border-r border-ot-border bg-ot-bg p-5 shadow-ot-lg md:static md:z-auto md:w-[280px] md:shadow-none">
             <div className="flex flex-col gap-2.5">
                 <SectionTitle icon={<Layers size={16} aria-hidden />}>Scenarios</SectionTitle>
                 <div className="flex flex-col gap-1.5">
@@ -413,5 +416,6 @@ export default function Sidebar({
             </div>
 
         </div>
+        </>
     );
 }
