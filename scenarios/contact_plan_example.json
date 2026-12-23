@@ -1,0 +1,9 @@
+{
+  "_comment": "Example contact plan: a relay chain with a long, slow, high-delay deep-space leg. Use with: python run_simulation.py --nodes 4 --duration 3600 --contact-plan scenarios/contact_plan_example.json",
+  "contacts": [
+    {"node_a": "node-0", "node_b": "node-1", "start": 60, "end": 360, "bandwidth_bps": 100000, "delay_s": 0.01},
+    {"node_a": "node-1", "node_b": "node-2", "start": 600, "end": 1200, "bandwidth_bps": 8000, "delay_s": 180},
+    {"node_a": "node-2", "node_b": "node-3", "start": 1500, "end": 1800, "bandwidth_bps": 100000, "delay_s": 0.01},
+    {"node_a": "node-1", "node_b": "node-2", "start": 2400, "end": 3000, "bandwidth_bps": 8000, "delay_s": 180}
+  ]
+}

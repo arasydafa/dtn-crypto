@@ -342,6 +342,25 @@ python run_simulation.py --compare --runs 10 --scenario disaster --nodes 20 --du
 
 Reported metrics: delivery ratio, average latency, drop rate, transfers, overhead ratio (extra copies per delivered bundle), and encrypt/decrypt time.
 
+### Link Model and Contact Plans
+
+Each contact is a serial link per direction. Bundles are sent back to back at the link rate (`link_bandwidth_bps`) and must be fully transmitted before the contact ends, so a contact carries at most `bandwidth × duration` bytes per direction. A bundle reaches the receiver after its transmission time plus the one-way **propagation delay** (`propagation_delay_s`, e.g. light-time; 20 s in the `deepspace` preset). Transfers are timestamped when they *arrive*, and a bundle that arrives after another copy (or after its TTL) is discarded.
+
+Instead of random contacts you can supply a **contact plan** (scheduled contacts, as used by space DTNs), with optional per-contact `bandwidth_bps` and `delay_s`:
+
+```json
+{"contacts": [
+  {"node_a": "node-0", "node_b": "node-1", "start": 60, "end": 360, "bandwidth_bps": 100000, "delay_s": 0.01},
+  {"node_a": "node-1", "node_b": "node-2", "start": 600, "end": 1200, "bandwidth_bps": 8000, "delay_s": 180}
+]}
+```
+
+```bash
+python run_simulation.py --nodes 4 --duration 3600 --contact-plan scenarios/contact_plan_example.json
+```
+
+Node ids are `node-0` … `node-<N-1>`. Contacts after the simulation duration are dropped, and a contact that outlasts it is clipped. Bundles are only forwarded at the start of a contact, so bundles created mid-contact wait for the next one.
+
 ### Custom Configuration
 
 ```bash

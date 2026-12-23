@@ -27,6 +27,8 @@ class EventType(Enum):
         BUNDLE_CREATE: A new bundle is generated.
         BUNDLE_DELIVER: A bundle reaches its destination.
         BUNDLE_EXPIRE: A bundle's TTL has expired.
+        BUNDLE_ARRIVE: A transmitted bundle finishes arriving at the receiver
+            (contact start + transmission time + propagation delay).
     """
 
     CONTACT_START = auto()
@@ -34,6 +36,7 @@ class EventType(Enum):
     BUNDLE_CREATE = auto()
     BUNDLE_DELIVER = auto()
     BUNDLE_EXPIRE = auto()
+    BUNDLE_ARRIVE = auto()
 
 
 @dataclass
@@ -45,30 +48,45 @@ class ContactEvent:
         node_a: Identifier of the first node.
         node_b: Identifier of the second node.
         duration: Duration of the contact in seconds.
+        bandwidth_bps: Optional link rate for this contact, overriding the
+            scenario's ``link_bandwidth_bps``.
+        delay_s: Optional one-way propagation delay for this contact (e.g.
+            light-time), overriding the scenario's ``propagation_delay_s``.
     """
 
     time: float
     node_a: str
     node_b: str
     duration: float
+    bandwidth_bps: float | None = None
+    delay_s: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary."""
-        return {
+        data: dict[str, Any] = {
             "time": self.time,
             "node_a": self.node_a,
             "node_b": self.node_b,
             "duration": self.duration,
         }
+        if self.bandwidth_bps is not None:
+            data["bandwidth_bps"] = self.bandwidth_bps
+        if self.delay_s is not None:
+            data["delay_s"] = self.delay_s
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ContactEvent:
         """Deserialize from dictionary."""
+        bandwidth = data.get("bandwidth_bps")
+        delay = data.get("delay_s")
         return cls(
             time=float(data["time"]),
             node_a=str(data["node_a"]),
             node_b=str(data["node_b"]),
             duration=float(data["duration"]),
+            bandwidth_bps=float(bandwidth) if bandwidth is not None else None,
+            delay_s=float(delay) if delay is not None else None,
         )
 
 
