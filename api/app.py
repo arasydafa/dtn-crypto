@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.router import api_router
+from api.router import API_VERSION, api_router
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ app = FastAPI(
         "hybrid RSA-AES + CP-ABE encryption. Provides REST endpoints "
         "for running simulations and a WebSocket for real-time event streaming."
     ),
-    version="0.2.0",
+    version=API_VERSION,
 )
 
 # ---------------------------------------------------------------------------

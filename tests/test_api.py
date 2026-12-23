@@ -30,7 +30,7 @@ class TestHealthEndpoint:
         """Health endpoint includes version string."""
         resp = client.get("/health")
         data = resp.json()
-        assert data["version"] == "0.1.0"
+        assert data["version"] == "0.2.0"
 
 
 class TestScenariosEndpoint:
@@ -331,3 +331,36 @@ class TestSimulateEndpoint:
             },
         )
         assert resp.status_code == 422
+
+
+class TestStreamingFailure:
+    """A failing simulation must not leave the WebSocket handler hanging."""
+
+    def test_stream_simulation_always_signals_completion(self) -> None:
+        """stream_simulation pushes the None sentinel even when the run raises."""
+        import asyncio
+        from unittest import mock
+
+        from api.schemas import SimulationConfig
+        from api.simulator import stream_simulation
+
+        async def scenario() -> None:
+            queue: asyncio.Queue = asyncio.Queue()
+            with mock.patch("api.simulator._run_sync", side_effect=RuntimeError("boom")):
+                try:
+                    await stream_simulation(SimulationConfig(nodes=3, duration=60), queue)
+                except RuntimeError:
+                    pass
+            assert await asyncio.wait_for(queue.get(), timeout=2) is None
+
+        asyncio.run(scenario())
+
+    def test_websocket_reports_error_when_simulation_fails(self) -> None:
+        """The client receives an error message instead of hanging."""
+        from unittest import mock
+
+        with mock.patch("api.simulator._run_sync", side_effect=RuntimeError("boom")):
+            with client.websocket_connect("/ws/live") as ws:
+                ws.send_json({"router": "epidemic", "nodes": 3, "duration": 60})
+                msg = ws.receive_json()
+        assert msg == {"error": "Internal server error"}
