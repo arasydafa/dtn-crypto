@@ -51,6 +51,27 @@ class BaseRouter(abc.ABC):
             bundle transfers to execute.
         """
 
+    def on_transfer_result(  # noqa: B027
+        self,
+        sender: Node,
+        receiver: Node,
+        bundle: SimBundle,
+        success: bool,
+    ) -> None:
+        """Called by the engine after each planned transfer is attempted.
+
+        Routers that keep per-copy state (e.g. Spray-and-Wait tokens) should
+        commit it here, only when ``success`` is True, so that a transfer
+        refused by the engine (full buffer, contact capacity, hop limit)
+        never destroys state.
+
+        Args:
+            sender: The sending node.
+            receiver: The receiving node.
+            bundle: The copy that was (or would have been) transferred.
+            success: Whether the receiver accepted the copy.
+        """
+
     def on_node_join(self, node: Node) -> None:  # noqa: B027
         """Called when a node joins the network.
 

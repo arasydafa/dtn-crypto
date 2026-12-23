@@ -209,6 +209,7 @@ class Node:
     rsa_private_key: Any = None
     rsa_public_key: Any = None
     cpabe_user_key: Any = None
+    delivered_ids: set[str] = field(default_factory=set)
 
     def buffer_has_space(self) -> bool:
         """Check if the node's buffer has room for another bundle.
@@ -225,8 +226,12 @@ class Node:
             bundle_id: The bundle ID to look for.
 
         Returns:
-            True if the bundle is in this node's buffer.
+            True if the bundle is in this node's buffer, or if this node has
+            already received it as final destination (so it is never accepted
+            twice after being evicted from the buffer).
         """
+        if bundle_id in self.delivered_ids:
+            return True
         return any(b.bundle_id == bundle_id for b in self.buffer)
 
     def add_bundle(self, bundle: SimBundle) -> bool:

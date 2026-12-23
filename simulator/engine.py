@@ -20,6 +20,7 @@ import heapq
 import logging
 import os
 import random
+import threading
 import time as wallclock
 from collections.abc import Callable
 from typing import Any
@@ -39,6 +40,10 @@ from simulator.scenarios import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class SimulationCancelledError(Exception):
+    """Raised inside the engine when its cancel event is set."""
 
 
 def create_router(router_name: str) -> BaseRouter:
@@ -98,6 +103,8 @@ class SimulationEngine:
         enable_pcap: bool = False,
         live_udp: bool = False,
         custom_payload: bytes | None = None,
+        verbose: bool = True,
+        cancel_event: threading.Event | None = None,
     ) -> None:
         """Initialize the simulation engine.
 
@@ -115,6 +122,10 @@ class SimulationEngine:
             enable_pcap: If True, write BPv7 bundle frames to a PCAP file.
             live_udp: If True and enable_pcap is True, also send live UDP
                 packets on localhost for real-time Wireshark capture.
+            custom_payload: Optional payload used for every bundle.
+            verbose: If False, suppress console progress output.
+            cancel_event: Optional event; when set, the run aborts with
+                SimulationCancelledError at the next event boundary.
         """
         self.router = router
         self.seed = seed
@@ -124,6 +135,9 @@ class SimulationEngine:
         self._enable_pcap = enable_pcap
         self._live_udp = live_udp
         self._custom_payload = custom_payload
+        self._verbose = verbose
+        self._cancel_event = cancel_event
+        self._bundle_seq = 0
 
         # Load scenario config
         if config is not None:
@@ -152,6 +166,16 @@ class SimulationEngine:
             num_nodes=self.num_nodes,
         )
 
+    def _print(self, *args: Any, **kwargs: Any) -> None:
+        """Print only when verbose output is enabled."""
+        if self._verbose:
+            print(*args, **kwargs)
+
+    def _check_cancelled(self) -> None:
+        """Abort the run if the cancel event has been set."""
+        if self._cancel_event is not None and self._cancel_event.is_set():
+            raise SimulationCancelledError("simulation cancelled")
+
     def _emit_event(self, event_dict: dict[str, Any]) -> None:
         """Emit an event to the callback if one is registered.
 
@@ -171,7 +195,7 @@ class SimulationEngine:
             message: The message to log.
         """
         sim_pct = (self.current_time / self.duration * 100) if self.duration > 0 else 0
-        print(
+        self._print(
             f"[t={self.current_time:>8.1f}s / {self.duration}s ({sim_pct:5.1f}%)] {message}",
             flush=True,
         )
@@ -187,6 +211,7 @@ class SimulationEngine:
         self._crypto = CryptoLayer(attribute_assignments=attr_assignments)
 
         for i in range(self.num_nodes):
+            self._check_cancelled()
             node_id = f"node-{i}"
             attrs = attr_assignments.get(node_id, ["role:node", "role:receiver"])
             node = Node(
@@ -309,12 +334,28 @@ class SimulationEngine:
         # Run routing algorithm
         transfers = self.router.on_contact(node_a, node_b, self.current_time)
 
+        # Each direction of a contact can carry bandwidth * duration bytes.
+        bandwidth_bps = self._params.get("link_bandwidth_bps", 100_000)
+        contact_duration = event.data.get("duration", 0)
+        capacity = bandwidth_bps * contact_duration / 8 if bandwidth_bps > 0 else float("inf")
+        remaining: dict[str, float] = {}
+
         for from_id, to_id, bundle in transfers:
             receiver = self.nodes.get(to_id)
-            if receiver is None:
+            sender = self.nodes.get(from_id)
+            if receiver is None or sender is None:
                 continue
 
-            if receiver.add_bundle(bundle):
+            accepted = False
+            if not bundle.is_hop_limited():
+                budget = remaining.setdefault(from_id, capacity)
+                size = bundle.payload_size_bytes
+                if size <= budget and receiver.add_bundle(bundle):
+                    remaining[from_id] = budget - size
+                    accepted = True
+            self.router.on_transfer_result(sender, receiver, bundle, accepted)
+
+            if accepted:
                 self._metrics.record_transfer()
 
                 # Compute simulated transmission time
@@ -410,7 +451,9 @@ class SimulationEngine:
             payload = self._custom_payload
         else:
             payload = f"DTN-MSG from {source_id} to {dest_id} at t={self.current_time:.1f}".encode()
+        self._bundle_seq += 1
         bundle = SimBundle(
+            bundle_id=f"{self._bundle_seq:08x}",
             source=source_id,
             destination=dest_id,
             creation_time=self.current_time,
@@ -546,6 +589,11 @@ class SimulationEngine:
         bundle.delivered = True
         bundle.delivery_time = self.current_time
         dest_node.delivered_count += 1
+        # The destination consumes the bundle: free the buffer slot, and
+        # remember the id so a later copy is never accepted (and decrypted,
+        # counted) a second time.
+        dest_node.remove_bundle(bundle.bundle_id)
+        dest_node.delivered_ids.add(bundle.bundle_id)
 
         master = self._all_bundles.get(bundle.bundle_id)
         if master is not None and not master.delivered:
@@ -601,6 +649,10 @@ class SimulationEngine:
     def _handle_bundle_expire(self, event: SimEvent) -> None:
         """Handle a BUNDLE_EXPIRE event."""
         bundle_id = event.data["bundle_id"]
+        # TTL is local knowledge: every node may drop its copy, even when the
+        # bundle was delivered elsewhere (other copies are not told).
+        for node in self.nodes.values():
+            node.remove_bundle(bundle_id)
         bundle = self._all_bundles.get(bundle_id)
         if bundle is None or bundle.delivered or bundle.expired:
             return
@@ -626,11 +678,11 @@ class SimulationEngine:
         """
         wall_start = wallclock.perf_counter()
 
-        print(f"\n{'=' * 60}")
-        print(f"DTN Crypto Simulator -- {self.router.name.upper()} Router")
-        print(f"Nodes: {self.num_nodes} | Duration: {self.duration}s | Seed: {self.seed}")
-        print(f"Scenario: {self._config.get('name', 'custom')}")
-        print(f"{'=' * 60}\n")
+        self._print(f"\n{'=' * 60}")
+        self._print(f"DTN Crypto Simulator -- {self.router.name.upper()} Router")
+        self._print(f"Nodes: {self.num_nodes} | Duration: {self.duration}s | Seed: {self.seed}")
+        self._print(f"Scenario: {self._config.get('name', 'custom')}")
+        self._print(f"{'=' * 60}\n")
 
         # Initialize
         self._init_nodes()
@@ -646,6 +698,7 @@ class SimulationEngine:
 
         # Main event loop
         while self._event_queue:
+            self._check_cancelled()
             event = heapq.heappop(self._event_queue)
 
             if event.time > self.duration:
@@ -688,24 +741,24 @@ class SimulationEngine:
         metrics = self._metrics.compute_metrics()
         wall_elapsed = wallclock.perf_counter() - wall_start
 
-        print(f"\n{'=' * 60}")
-        print(f"Simulation Complete -- {self.router.name.upper()}")
-        print(f"{'=' * 60}")
-        print(f"  Wall-clock time:    {wall_elapsed:.2f}s")
-        print(f"  Events processed:   {processed}")
-        print(f"  Bundles created:    {metrics.total_bundles}")
-        print(f"  Bundles delivered:  {metrics.delivered_bundles}")
-        print(f"  Delivery ratio:     {metrics.delivery_ratio:.2%}")
-        print(f"  Avg latency:        {metrics.avg_latency_seconds:.1f}s")
-        print(f"  Bundle drop rate:   {metrics.bundle_drop_rate:.2%}")
-        print(f"  Avg encrypt time:   {metrics.avg_encrypt_overhead_ms:.2f}ms")
-        print(f"  Avg decrypt time:   {metrics.avg_decrypt_overhead_ms:.2f}ms")
-        print(f"  Avg transmit time:  {metrics.avg_transmission_time_ms:.2f}ms")
-        print(f"  Integrity failures: {metrics.integrity_failures}")
-        print(f"  Total transfers:    {metrics.total_transfers}")
+        self._print(f"\n{'=' * 60}")
+        self._print(f"Simulation Complete -- {self.router.name.upper()}")
+        self._print(f"{'=' * 60}")
+        self._print(f"  Wall-clock time:    {wall_elapsed:.2f}s")
+        self._print(f"  Events processed:   {processed}")
+        self._print(f"  Bundles created:    {metrics.total_bundles}")
+        self._print(f"  Bundles delivered:  {metrics.delivered_bundles}")
+        self._print(f"  Delivery ratio:     {metrics.delivery_ratio:.2%}")
+        self._print(f"  Avg latency:        {metrics.avg_latency_seconds:.1f}s")
+        self._print(f"  Bundle drop rate:   {metrics.bundle_drop_rate:.2%}")
+        self._print(f"  Avg encrypt time:   {metrics.avg_encrypt_overhead_ms:.2f}ms")
+        self._print(f"  Avg decrypt time:   {metrics.avg_decrypt_overhead_ms:.2f}ms")
+        self._print(f"  Avg transmit time:  {metrics.avg_transmission_time_ms:.2f}ms")
+        self._print(f"  Integrity failures: {metrics.integrity_failures}")
+        self._print(f"  Total transfers:    {metrics.total_transfers}")
         if metrics.hop_count_distribution:
-            print(f"  Hop distribution:   {dict(sorted(metrics.hop_count_distribution.items()))}")
-        print(f"{'=' * 60}\n")
+            self._print(f"  Hop distribution:   {dict(sorted(metrics.hop_count_distribution.items()))}")
+        self._print(f"{'=' * 60}\n")
 
         # Export results
         self._metrics.export_json(self.output_path, metrics)
