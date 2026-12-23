@@ -99,7 +99,7 @@ export default function MetricsPanel({ metrics, events, open, appLogs, onClearAp
 
             <div className="min-h-0 flex-1 overflow-y-auto">
                 {tab === "charts" && (
-                    <div className="grid grid-cols-1 gap-3.5 p-3 md:grid-cols-2 xl:grid-cols-3}">
+                    <div className="grid grid-cols-1 items-start gap-3.5 p-3 md:grid-cols-2 xl:grid-cols-3">
                         <DeliveryGauge metrics={metrics} delivered={delivered} total={total} />
                         <LatencyChart key={`latency-${theme}`} events={events} />
                         <CryptoChart key={`crypto-${theme}`} metrics={metrics} />

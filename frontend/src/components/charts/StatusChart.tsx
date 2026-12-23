@@ -130,7 +130,7 @@ export default function StatusChart({ metrics, events }: Props) {
     }, [metrics, events]);
 
     return (
-        <Card>
+        <Card className="flex h-[210px] flex-col overflow-hidden !p-3.5">
             <h3 className="mb-1.5 text-[10px] uppercase tracking-wider text-ot-muted">Bundle Status</h3>
             <div className="relative min-h-0 flex-1">
                 <canvas ref={canvasRef} className="!h-full !w-full" />
