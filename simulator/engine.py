@@ -26,6 +26,13 @@ import time as wallclock
 from collections.abc import Callable
 from typing import Any
 
+from simulator.attacks import (
+    ATTACKS,
+    FORGE_PROBABILITY,
+    assign_attackers,
+    tamper_bundle,
+    try_abe_bypass,
+)
 from simulator.crypto_layer import CryptoLayer
 from simulator.metrics import MetricsCollector, SimulationMetrics
 from simulator.models import EventType, Node, SimBundle, SimEvent
@@ -108,6 +115,9 @@ class SimulationEngine:
         verbose: bool = True,
         cancel_event: threading.Event | None = None,
         cpabe_backend: str = "simulated",
+        attackers: dict[str, str] | None = None,
+        attack: str | None = None,
+        attacker_fraction: float = 0.2,
     ) -> None:
         """Initialize the simulation engine.
 
@@ -131,6 +141,11 @@ class SimulationEngine:
                 SimulationCancelledError at the next event boundary.
             cpabe_backend: ``"simulated"`` (fast stand-in, not secure) or
                 ``"bsw07"`` (real CP-ABE; slow).
+            attackers: Optional mapping node id -> attack name (see
+                :mod:`simulator.attacks`); overrides ``config['attackers']``.
+            attack: Convenience: compromise ``attacker_fraction`` of the nodes
+                with this attack (chosen reproducibly from the seed).
+            attacker_fraction: Fraction of nodes compromised when ``attack`` is set.
         """
         self.router = router
         self.seed = seed
@@ -152,9 +167,22 @@ class SimulationEngine:
             self._config = get_scenario_config(scenario, num_nodes, duration, seed, message_rate)
 
         self._params = self._config["params"]
+        self._attackers: dict[str, str] = dict(
+            attackers if attackers is not None else self._config.get("attackers", {})
+        )
+        for attack in set(self._attackers.values()):
+            if attack not in ATTACKS:
+                raise ValueError(f"Unknown attack '{attack}'. Available: {', '.join(ATTACKS)}")
+        self._attack_rng = random.Random(seed + 7919)  # independent of the workload RNG
+        self._attack_bundles: set[str] = set()
+        self._detected: set[tuple[str, str]] = set()
+        self._tampered: set[tuple[str, str]] = set()
+        self._forge_seq = 0
         self.num_nodes: int = self._params["num_nodes"]
         self.duration: int = self._params["duration"]
         self.message_rate: float = self._params["message_rate"]
+        if attackers is None and attack:
+            self._attackers = assign_attackers(self.num_nodes, attack, attacker_fraction, seed)
 
         # Simulation state
         self.current_time: float = 0.0
@@ -183,6 +211,91 @@ class SimulationEngine:
         if bundle.encrypted_payload is not None:
             return json.dumps(bundle.encrypted_payload, sort_keys=True).encode("utf-8")
         return bundle.payload
+
+    def _attack_event(
+        self,
+        kind: str,
+        node_from: str,
+        node_to: str,
+        bundle_id: str,
+        **data: Any,
+    ) -> None:
+        """Count an attack action and log/emit it as an ``ATTACK_<KIND>`` event."""
+        self._metrics.attack_stats[kind] += 1
+        event_type = f"ATTACK_{kind.upper()}"
+        self._metrics.log_event(
+            event_type,
+            self.current_time,
+            node_from=node_from,
+            node_to=node_to,
+            bundle_id=bundle_id,
+            event_data=data,
+        )
+        self._emit_event(
+            {
+                "type": event_type,
+                "time": round(self.current_time, 3),
+                "node_from": node_from,
+                "node_to": node_to,
+                "bundle_id": bundle_id,
+                "event_data": data,
+            }
+        )
+
+    def _set_wire_size(self, bundle: SimBundle) -> None:
+        """Set ``payload_size_bytes`` to the size the bundle occupies on the wire."""
+        if bundle.encrypted_payload is not None:
+            bundle.payload_size_bytes = len(json.dumps(bundle.encrypted_payload))
+        else:
+            bundle.payload_size_bytes = len(bundle.payload)
+
+    def _inject_forgery(self, attacker: Node) -> None:
+        """A ``forge`` attacker injects a bundle claiming another node as its source.
+
+        Anyone can encrypt to a destination's public key, so the forgery is a
+        well-formed bundle; it is signed with the *attacker's* key, which will
+        not verify against the claimed source's public key.
+        """
+        rng = self._attack_rng
+        ids = list(self.nodes)
+        victim = rng.choice([n for n in ids if n != attacker.node_id])
+        candidates = [n for n in ids if n not in (attacker.node_id, victim)]
+        if not candidates:
+            return
+        dest = self.nodes[rng.choice(candidates)]
+        self._forge_seq += 1
+        forged = SimBundle(
+            bundle_id=f"f{self._forge_seq:07x}",
+            source=victim,
+            destination=dest.node_id,
+            creation_time=self.current_time,
+            ttl=self._params.get("bundle_ttl", 3600),
+            priority=1,
+            payload=f"FORGED message claiming to be from {victim}".encode(),
+            max_hop_count=self._params.get("max_hop_count", 32),
+            cpabe_policy=self._config.get("default_policy", "role:receiver OR role:node"),
+        )
+        if isinstance(self.router, SprayAndWaitRouter):
+            self.router.init_bundle_tokens(forged)
+        if self._crypto is not None:
+            self._crypto.encrypt_bundle(forged, dest, attacker)  # signed by the attacker
+        self._set_wire_size(forged)
+        if not attacker.add_bundle(forged):
+            return
+        self._attack_bundles.add(forged.bundle_id)
+        self._attack_event(
+            "forge", attacker.node_id, dest.node_id, forged.bundle_id, claimed_source=victim
+        )
+        expire_time = self.current_time + forged.ttl
+        if expire_time <= self.duration:
+            heapq.heappush(
+                self._event_queue,
+                SimEvent(
+                    time=expire_time,
+                    event_type=EventType.BUNDLE_EXPIRE,
+                    data={"bundle_id": forged.bundle_id},
+                ),
+            )
 
     def _check_cancelled(self) -> None:
         """Abort the run if the cancel event has been set."""
@@ -352,6 +465,13 @@ class SimulationEngine:
         )
         self._emit_event(evt)
 
+        for participant in (node_a, node_b):
+            if (
+                self._attackers.get(participant.node_id) == "forge"
+                and self._attack_rng.random() < FORGE_PROBABILITY
+            ):
+                self._inject_forgery(participant)
+
         # Run routing algorithm
         transfers = self.router.on_contact(node_a, node_b, self.current_time)
 
@@ -406,6 +526,15 @@ class SimulationEngine:
         tx_ms: float = event.data["tx_ms"]
         sender = self.nodes[from_id]
         receiver = self.nodes[to_id]
+
+        # A tampering relay modifies the copy it forwards (never its own buffer).
+        if self._attackers.get(from_id) == "tamper" and from_id != bundle.source:
+            kind = tamper_bundle(bundle, self._attack_rng, from_id, list(self.nodes))
+            first = (bundle.bundle_id, from_id) not in self._tampered
+            self._tampered.add((bundle.bundle_id, from_id))
+            self._attack_event("tamper", from_id, to_id, bundle.bundle_id, how=kind)
+            if first:
+                self._metrics.attack_stats["tampered_bundles"] += 1
 
         # The receiver may have obtained the bundle elsewhere or filled up
         # while this copy was in flight, and the TTL may have run out.
@@ -469,6 +598,12 @@ class SimulationEngine:
                 ttl=bundle.ttl,
             )
 
+        # A blackhole acknowledges what it relays, then discards it.
+        if self._attackers.get(to_id) == "blackhole" and to_id != bundle.destination:
+            receiver.remove_bundle(bundle.bundle_id)
+            self._attack_event("blackhole", from_id, to_id, bundle.bundle_id)
+            return
+
         if to_id == bundle.destination:
             self._handle_delivery(bundle, receiver)
 
@@ -528,13 +663,10 @@ class SimulationEngine:
             self.router.init_bundle_tokens(bundle)
 
         if self._crypto is not None:
-            self._crypto.encrypt_bundle(bundle, dest_node)
+            self._crypto.encrypt_bundle(bundle, dest_node, source_node)
 
         # Compute payload size for transmission time calculation
-        if bundle.encrypted_payload is not None:
-            bundle.payload_size_bytes = len(json.dumps(bundle.encrypted_payload))
-        else:
-            bundle.payload_size_bytes = len(bundle.payload)
+        self._set_wire_size(bundle)
 
         if not source_node.add_bundle(bundle):
             bundle.dropped = True
@@ -609,11 +741,15 @@ class SimulationEngine:
             return
 
         if self._crypto is not None and bundle.encrypted_payload is not None:
-            plaintext = self._crypto.decrypt_bundle(bundle, dest_node)
+            plaintext = self._crypto.decrypt_bundle(
+                bundle, dest_node, self.nodes.get(bundle.source)
+            )
             if plaintext is None:
-                # Distinguish integrity failure from policy mismatch
-                if bundle.integrity_verified is False:
-                    reason = "integrity_fail"
+                # Distinguish modified/forged data from a policy refusal.
+                reason = bundle.decrypt_failure or (
+                    "integrity_fail" if bundle.integrity_verified is False else "policy_mismatch"
+                )
+                if reason in ("integrity_fail", "authentication_fail"):
                     event_type = "INTEGRITY_FAIL"
                     # The metrics collector counts failures on the registered
                     # master bundle, not on this per-node copy.
@@ -621,8 +757,26 @@ class SimulationEngine:
                     if master_bundle is not None:
                         master_bundle.integrity_verified = False
                 else:
-                    reason = "policy_mismatch"
                     event_type = "DECRYPT_FAIL"
+
+                # Attack accounting against ground truth the simulator knows.
+                if reason == "authentication_fail":
+                    # Each forged bundle / (bundle, tampering node) pair is counted once,
+                    # however many copies reach a destination.
+                    if bundle.bundle_id in self._attack_bundles:
+                        if ("forged", bundle.bundle_id) not in self._detected:
+                            self._detected.add(("forged", bundle.bundle_id))
+                            self._metrics.attack_stats["forged_detected"] += 1
+                    elif bundle.tampered_by:
+                        key = (bundle.bundle_id, bundle.tampered_by)
+                        if key not in self._detected:
+                            self._detected.add(key)
+                            self._metrics.attack_stats["tamper_detected"] += 1
+                    else:
+                        self._metrics.attack_stats["auth_false_positive"] += 1
+                if event_type == "INTEGRITY_FAIL":
+                    # Discard the bad copy so a genuine copy can still arrive.
+                    dest_node.remove_bundle(bundle.bundle_id)
                 self._metrics.log_event(
                     event_type,
                     self.current_time,
@@ -640,7 +794,31 @@ class SimulationEngine:
                         "event_data": {"reason": reason},
                     }
                 )
+                # A compromised destination tries to read what its policy denies.
+                if (
+                    reason == "policy_mismatch"
+                    and self._attackers.get(dest_node.node_id) == "insider"
+                ):
+                    self._metrics.attack_stats["insider_attempts"] += 1
+                    stolen = try_abe_bypass(self._crypto, bundle, dest_node)
+                    if stolen is not None:
+                        self._attack_event(
+                            "breach",
+                            "",
+                            dest_node.node_id,
+                            bundle.bundle_id,
+                            cpabe_backend=self._cpabe_backend,
+                            bytes=len(stolen),
+                        )
                 return
+
+            if bundle.bundle_id in self._attack_bundles:
+                # A forgery passed verification: must never happen.
+                self._attack_event("forged_accepted", "", dest_node.node_id, bundle.bundle_id)
+                dest_node.remove_bundle(bundle.bundle_id)
+                return
+            if bundle.tampered_by:
+                self._metrics.attack_stats["tamper_undetected"] += 1
 
         bundle.delivered = True
         bundle.delivery_time = self.current_time
@@ -814,6 +992,8 @@ class SimulationEngine:
         self._print(f"  Avg transmit time:  {metrics.avg_transmission_time_ms:.2f}ms")
         self._print(f"  Integrity failures: {metrics.integrity_failures}")
         self._print(f"  Total transfers:    {metrics.total_transfers}")
+        if metrics.attacks:
+            self._print(f"  Attack activity:    {metrics.attacks}")
         if metrics.hop_count_distribution:
             self._print(
                 f"  Hop distribution:   {dict(sorted(metrics.hop_count_distribution.items()))}"

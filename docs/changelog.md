@@ -5,6 +5,8 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **Attack simulation** (`--attack blackhole|tamper|forge|insider`, API `attack`/`attacker_fraction`): compromised-node behaviours with ground-truth detection metrics (`metrics.attacks`), reported in batch tables
+- **Authenticated bundles**: the immutable header is bound to the outer ciphertext as AEAD associated data and the source signs header + ciphertext (RSA-PSS); destinations verify the claimed source. New `BundleAuthenticationError`/`BundlePolicyError`
 - **Real CP-ABE backend** (`bsw07`): Bethencourt-Sahai-Waters on BN128 via the optional `abe` extra, selectable with `get_cpabe_service("bsw07")`, `--cpabe-backend` and the API's `cpabe_backend` field; cryptographically enforced and collusion-resistant (research-grade, slow). The default backend remains the fast, non-secure stand-in
 - Contact plans (`--contact-plan`, per-contact `bandwidth_bps`/`delay_s`) and a scenario-level `propagation_delay_s` (20 s in `deepspace`)
 - BPv7 bundle fragmentation in PCAP captures for payloads over 60 kB

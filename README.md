@@ -335,6 +335,10 @@ except BundleIntegrityError:
 | `disaster` | Post-disaster mesh network with mobile nodes | 100,000 bps |
 | `military` | Tactical military network with CP-ABE policy enforcement | 50,000 bps |
 
+### Threat Model and Attack Simulation
+
+Compromise a fraction of the nodes (`--attack blackhole|tamper|forge|insider`, `--attacker-fraction 0.2`) and the run reports what the adversary achieved and what the protocol detected. Bundle headers are bound to the ciphertext and signed by the source, so tampering and forgery are detected at the destination; an `insider` can read policy-denied bundles only under the simulated CP-ABE stand-in, not under real `bsw07`. See [docs/simulator/attacks.md](docs/simulator/attacks.md).
+
 ### Statistical Batch Runs
 
 A single seed says little: results vary a lot with the random contact schedule. Use `--runs` to repeat over consecutive seeds and report each metric as mean ± 95% confidence interval (Student-t). With `--compare`, all routers use the *same* seeds, so they face identical contacts and workloads (a paired comparison).

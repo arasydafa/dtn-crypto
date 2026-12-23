@@ -103,6 +103,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--attack",
+        type=str,
+        choices=["blackhole", "tamper", "forge", "insider"],
+        default=None,
+        help=(
+            "Compromise some nodes with this attack and report detection statistics "
+            "(blackhole: drops relayed bundles; tamper: modifies relayed bundles; "
+            "forge: injects bundles claiming another source; insider: a destination "
+            "tries to read bundles its CP-ABE policy denies)"
+        ),
+    )
+    parser.add_argument(
+        "--attacker-fraction",
+        type=float,
+        default=0.2,
+        help="Fraction of nodes compromised when --attack is set (default: 0.2)",
+    )
+    parser.add_argument(
         "--contact-plan",
         type=str,
         default=None,
@@ -259,6 +277,8 @@ def run_single(args: argparse.Namespace) -> SimulationMetrics:
         live_udp=args.live_udp,
         custom_payload=custom_payload,
         cpabe_backend=args.cpabe_backend,
+        attack=args.attack,
+        attacker_fraction=args.attacker_fraction,
     )
 
     return engine.run()
@@ -294,6 +314,8 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
             output_path=args.output,
             custom_payload=custom_payload,
             cpabe_backend=args.cpabe_backend,
+            attack=args.attack,
+            attacker_fraction=args.attacker_fraction,
         )
 
         metrics = engine.run()
@@ -331,6 +353,8 @@ def run_batch_mode(args: argparse.Namespace) -> None:
         config=config,
         progress=progress,
         cpabe_backend=args.cpabe_backend,
+        attack=args.attack,
+        attacker_fraction=args.attacker_fraction,
     )
     print(file=sys.stderr)
     print(format_batch_table(summarize_batch(results), len(seeds)))

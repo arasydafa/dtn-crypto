@@ -116,6 +116,9 @@ class SimBundle:
         decrypt_time_ms: Time taken to decrypt in milliseconds, or None.
         spray_tokens: Token count for Spray-and-Wait routing.
         cpabe_policy: CP-ABE policy string for this bundle.
+        signature: Source's RSA-PSS signature over header and ciphertext.
+        authenticated: Whether the immutable header is bound to the ciphertext.
+        decrypt_failure: Why the last decryption attempt failed (see CryptoLayer).
     """
 
     bundle_id: str = ""
@@ -141,6 +144,10 @@ class SimBundle:
     transmission_time_ms: float = 0.0
     payload_size_bytes: int = 0
     hop_history: list[dict[str, Any]] = field(default_factory=list)
+    signature: str | None = None
+    authenticated: bool = False
+    tampered_by: str | None = None
+    decrypt_failure: str | None = None
 
     def __post_init__(self) -> None:
         """Generate bundle_id if not provided."""
