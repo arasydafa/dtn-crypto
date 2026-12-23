@@ -27,7 +27,7 @@ WORKDIR /app
 
 # Install dependencies first (cache layer)
 COPY pyproject.toml uv.lock README.md ./
-RUN uv export --frozen --no-dev --no-hashes --no-emit-project --extra simulator -o requirements.txt && \
+RUN uv export --frozen --no-dev --no-hashes --no-emit-project --extra simulator --extra abe -o requirements.txt && \
     uv pip install --system --no-cache -r requirements.txt && \
     rm requirements.txt
 

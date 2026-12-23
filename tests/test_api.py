@@ -473,3 +473,31 @@ class TestRunIsolation:
                 ws.send_json({"nodes": 3, "duration": 60})
             # context exit closes the socket
         assert seen and seen[0].wait(timeout=10)
+
+
+class TestCpabeBackendField:
+    """The slow real CP-ABE backend is opt-in and bounded."""
+
+    def test_default_is_simulated(self) -> None:
+        from api.schemas import SimulationConfig
+
+        assert SimulationConfig().cpabe_backend == "simulated"
+
+    def test_unknown_backend_is_rejected(self) -> None:
+        resp = client.post("/simulate", json={"cpabe_backend": "magic"})
+        assert resp.status_code == 422
+
+    def test_real_backend_is_limited_to_small_runs(self) -> None:
+        pytest.importorskip("py_ecc")
+        for extra in ({"nodes": 30}, {"duration": 3600}, {"message_rate": 5.0}):
+            resp = client.post("/simulate", json={"cpabe_backend": "bsw07", **extra})
+            assert resp.status_code == 422, extra
+
+    def test_real_backend_small_run_works(self) -> None:
+        pytest.importorskip("py_ecc")
+        resp = client.post(
+            "/simulate",
+            json={"cpabe_backend": "bsw07", "nodes": 4, "duration": 300, "message_rate": 1.0},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["metrics"]["total_bundles"] > 0

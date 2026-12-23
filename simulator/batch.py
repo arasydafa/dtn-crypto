@@ -122,6 +122,7 @@ def run_batch(
     message_rate: float = 1.0,
     config: dict[str, Any] | None = None,
     progress: Callable[[str, int, int], None] | None = None,
+    cpabe_backend: str = "simulated",
 ) -> dict[str, list[SimulationMetrics]]:
     """Run every router on every seed.
 
@@ -134,6 +135,7 @@ def run_batch(
         message_rate: Messages per minute.
         config: Optional custom config dict (overrides the scenario).
         progress: Optional callback ``(router, done, total)`` after each run.
+        cpabe_backend: ``"simulated"`` or ``"bsw07"`` (real, slow).
 
     Returns:
         Mapping router name -> list of metrics, one per seed (in seed order).
@@ -155,6 +157,7 @@ def run_batch(
                     config=config,
                     output_path=scratch,
                     verbose=False,
+                    cpabe_backend=cpabe_backend,
                 )
                 with contextlib.redirect_stdout(io.StringIO()):
                     results[name].append(engine.run())

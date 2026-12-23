@@ -7,7 +7,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from importlib.util import find_spec
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class SimulationConfig(BaseModel):
@@ -33,11 +35,32 @@ class SimulationConfig(BaseModel):
     seed: int = Field(default=42, ge=0)
     message_rate: float = Field(default=1.0, ge=0.1, le=10.0)
     enable_pcap: bool = Field(default=False)
+    cpabe_backend: str = Field(
+        default="simulated",
+        pattern="^(simulated|bsw07)$",
+        description=(
+            "CP-ABE implementation. 'simulated' is a fast stand-in that is NOT secure; "
+            "'bsw07' is real CP-ABE but slow (limited to small runs)."
+        ),
+    )
     payload_text: str | None = Field(
         default=None,
         max_length=1_048_576,
         description="Optional custom payload text (max 1MB).",
     )
+
+    @model_validator(mode="after")
+    def _check_real_abe_limits(self) -> SimulationConfig:
+        """The real CP-ABE backend is ~100x slower: allow it only for small runs."""
+        if self.cpabe_backend == "bsw07":
+            if find_spec("py_ecc") is None:
+                raise ValueError("cpabe_backend 'bsw07' is not installed on this server")
+            if self.nodes > 20 or self.duration > 1800 or self.message_rate > 2.0:
+                raise ValueError(
+                    "cpabe_backend 'bsw07' is limited to nodes <= 20, duration <= 1800 "
+                    "and message_rate <= 2.0"
+                )
+        return self
 
 
 class MetricsResponse(BaseModel):

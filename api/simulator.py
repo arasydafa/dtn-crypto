@@ -129,6 +129,7 @@ def _run_sync(
             custom_payload=custom_payload,
             verbose=False,
             cancel_event=cancel_event,
+            cpabe_backend=config.cpabe_backend,
         )
         metrics = engine.run()
         pcap_path = (
