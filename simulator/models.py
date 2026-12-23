@@ -146,6 +146,7 @@ class SimBundle:
     hop_history: list[dict[str, Any]] = field(default_factory=list)
     signature: str | None = None
     authenticated: bool = False
+    tampered_by: str | None = None
     decrypt_failure: str | None = None
 
     def __post_init__(self) -> None:

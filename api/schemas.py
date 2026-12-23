@@ -43,6 +43,12 @@ class SimulationConfig(BaseModel):
             "'bsw07' is real CP-ABE but slow (limited to small runs)."
         ),
     )
+    attack: str | None = Field(
+        default=None,
+        pattern="^(blackhole|tamper|forge|insider)$",
+        description="Compromise some nodes with this attack (see simulator.attacks).",
+    )
+    attacker_fraction: float = Field(default=0.2, ge=0.0, le=0.5)
     payload_text: str | None = Field(
         default=None,
         max_length=1_048_576,
@@ -94,6 +100,7 @@ class MetricsResponse(BaseModel):
     avg_decrypt_overhead_ms: float = 0.0
     total_transfers: int = 0
     integrity_failures: int = 0
+    attacks: dict[str, int] = {}
     avg_transmission_time_ms: float = 0.0
     hop_count_distribution: dict[str, int] = {}
     router_name: str = ""

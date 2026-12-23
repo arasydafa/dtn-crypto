@@ -16,6 +16,7 @@ import csv
 import json
 import logging
 import os
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -68,6 +69,7 @@ class SimulationMetrics:
     integrity_failures: int = 0
     transmission_times_ms: list[float] = field(default_factory=list)
     avg_transmission_time_ms: float = 0.0
+    attacks: dict[str, int] = field(default_factory=dict)
 
 
 class MetricsCollector:
@@ -91,6 +93,8 @@ class MetricsCollector:
         self._duration = duration
         self._num_nodes = num_nodes
         self._total_transfers = 0
+        #: Counters for attack activity and its detection (see simulator.attacks).
+        self.attack_stats: Counter[str] = Counter()
 
     def register_bundle(self, bundle: SimBundle) -> None:
         """Register a newly created bundle for tracking.
@@ -200,6 +204,7 @@ class MetricsCollector:
                 metrics.transmission_times_ms
             )
 
+        metrics.attacks = dict(sorted(self.attack_stats.items()))
         return metrics
 
     def get_event_log(self) -> list[dict[str, Any]]:
@@ -242,6 +247,7 @@ class MetricsCollector:
             "avg_transmission_time_ms": round(metrics.avg_transmission_time_ms, 3),
             "total_transfers": metrics.total_transfers,
             "integrity_failures": metrics.integrity_failures,
+            "attacks": metrics.attacks,
             "hop_count_distribution": {
                 str(k): v for k, v in sorted(metrics.hop_count_distribution.items())
             },

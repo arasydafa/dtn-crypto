@@ -77,6 +77,7 @@ nav:
       - Routing Algorithms: simulator/routing.md
       - Scenarios: simulator/scenarios.md
       - CLI Usage: simulator/cli.md
+      - Threat Model and Attacks: simulator/attacks.md
   - Web UI:
       - Overview: web-ui/index.md
       - Dashboard: web-ui/dashboard.md

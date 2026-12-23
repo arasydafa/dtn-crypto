@@ -80,6 +80,7 @@ def _metrics_to_response(metrics: Any) -> MetricsResponse:
         avg_decrypt_overhead_ms=round(metrics.avg_decrypt_overhead_ms, 3),
         total_transfers=metrics.total_transfers,
         integrity_failures=metrics.integrity_failures,
+        attacks=metrics.attacks,
         avg_transmission_time_ms=round(metrics.avg_transmission_time_ms, 3),
         hop_count_distribution={
             str(k): v for k, v in sorted(metrics.hop_count_distribution.items())
@@ -130,6 +131,8 @@ def _run_sync(
             verbose=False,
             cancel_event=cancel_event,
             cpabe_backend=config.cpabe_backend,
+            attack=config.attack,
+            attacker_fraction=config.attacker_fraction,
         )
         metrics = engine.run()
         pcap_path = (

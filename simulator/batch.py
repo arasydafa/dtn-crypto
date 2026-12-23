@@ -52,6 +52,32 @@ METRIC_EXTRACTORS: dict[str, Callable[[SimulationMetrics], float]] = {
 }
 
 
+#: Attack counters (see simulator.attacks), reported only when an attack was simulated.
+ATTACK_COUNTERS = {
+    "blackholed": "blackhole",
+    "tampered": "tampered_bundles",
+    "tamper_detected": "tamper_detected",
+    "tamper_undetected": "tamper_undetected",
+    "forged": "forge",
+    "forged_detected": "forged_detected",
+    "forged_accepted": "forged_accepted",
+    "insider_tries": "insider_attempts",
+    "breaches": "breach",
+}
+
+
+def metric_extractors(
+    results: dict[str, list[SimulationMetrics]],
+) -> dict[str, Callable[[SimulationMetrics], float]]:
+    """The metrics to report: the standard set, plus attack counters when present."""
+    extractors = dict(METRIC_EXTRACTORS)
+    seen = {key for runs in results.values() for m in runs for key in m.attacks}
+    for name, key in ATTACK_COUNTERS.items():
+        if key in seen:
+            extractors[name] = lambda m, key=key: float(m.attacks.get(key, 0))  # type: ignore[misc]
+    return extractors
+
+
 def t_critical_95(df: int) -> float:
     """Two-sided 95% Student-t critical value for ``df`` degrees of freedom.
 
@@ -123,6 +149,8 @@ def run_batch(
     config: dict[str, Any] | None = None,
     progress: Callable[[str, int, int], None] | None = None,
     cpabe_backend: str = "simulated",
+    attack: str | None = None,
+    attacker_fraction: float = 0.2,
 ) -> dict[str, list[SimulationMetrics]]:
     """Run every router on every seed.
 
@@ -136,6 +164,8 @@ def run_batch(
         config: Optional custom config dict (overrides the scenario).
         progress: Optional callback ``(router, done, total)`` after each run.
         cpabe_backend: ``"simulated"`` or ``"bsw07"`` (real, slow).
+        attack: Optional attack name (see :mod:`simulator.attacks`).
+        attacker_fraction: Fraction of compromised nodes when ``attack`` is set.
 
     Returns:
         Mapping router name -> list of metrics, one per seed (in seed order).
@@ -158,6 +188,8 @@ def run_batch(
                     output_path=scratch,
                     verbose=False,
                     cpabe_backend=cpabe_backend,
+                    attack=attack,
+                    attacker_fraction=attacker_fraction,
                 )
                 with contextlib.redirect_stdout(io.StringIO()):
                     results[name].append(engine.run())
@@ -178,21 +210,23 @@ def summarize_batch(
     Returns:
         Mapping router -> metric name -> Summary.
     """
+    extractors = metric_extractors(results)
     return {
-        router: {name: summarize(fn(m) for m in runs) for name, fn in METRIC_EXTRACTORS.items()}
+        router: {name: summarize(fn(m) for m in runs) for name, fn in extractors.items()}
         for router, runs in results.items()
     }
 
 
 def format_batch_table(summaries: dict[str, dict[str, Summary]], n_runs: int) -> str:
     """Render summaries as a fixed-width text table (mean ± 95% CI)."""
-    metrics = list(METRIC_EXTRACTORS)
+    metrics = list(next(iter(summaries.values()))) if summaries else []
     width = 20
     lines = [f"Results over {n_runs} seeds (mean ± 95% CI, Student-t)", ""]
     lines.append(f"{'router':<10}" + "".join(f"{m:>{width}}" for m in metrics))
     lines.append("-" * (10 + width * len(metrics)))
     for router, row in summaries.items():
         digits = {"transfers": 1, "encrypt_ms": 2, "decrypt_ms": 2, "avg_latency_s": 1}
+        digits.update({name: 1 for name in ATTACK_COUNTERS})
         cells = "".join(f"{row[m].format(digits.get(m, 3)):>{width}}" for m in metrics)
         lines.append(f"{router:<10}{cells}")
     return "\n".join(lines)
@@ -218,14 +252,15 @@ def export_batch_csv(
     os.makedirs(output_dir, exist_ok=True)
     runs_path = os.path.join(output_dir, f"batch_{scenario}_runs.csv")
     summary_path = os.path.join(output_dir, f"batch_{scenario}_summary.csv")
-    names = list(METRIC_EXTRACTORS)
+    extractors = metric_extractors(results)
+    names = list(extractors)
 
     with open(runs_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["router", "seed", *names])
         for router, runs in results.items():
             for seed, m in zip(seeds, runs, strict=True):
-                writer.writerow([router, seed, *(f"{METRIC_EXTRACTORS[n](m):.6g}" for n in names)])
+                writer.writerow([router, seed, *(f"{extractors[n](m):.6g}" for n in names)])
 
     with open(summary_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
