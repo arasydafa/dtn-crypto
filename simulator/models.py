@@ -236,6 +236,7 @@ class Node:
     cpabe_user_key: Any = None
     delivered_ids: set[str] = field(default_factory=set)
     inbound: set[str] = field(default_factory=set)
+    refuses: set[tuple[str, str]] = field(default_factory=set)
 
     def buffer_has_space(self) -> bool:
         """Check if the node's buffer has room for another bundle.

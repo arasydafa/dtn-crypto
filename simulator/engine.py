@@ -523,6 +523,12 @@ class SimulationEngine:
             if receiver is None or sender is None:
                 continue
 
+            if (bundle.bundle_id, from_id) in receiver.refuses:
+                # The receiver already rejected this bundle from this sender (it failed
+                # verification); offering it again would only waste the link.
+                self.router.on_transfer_result(sender, receiver, bundle, False)
+                continue
+
             bandwidth = contact.bandwidth_bps
             tx_s = bundle.payload_size_bytes * 8 / bandwidth if bandwidth > 0 else 0.0
             tx_start = max(contact.sending_until.get(from_id, 0.0), self.current_time)
@@ -645,11 +651,14 @@ class SimulationEngine:
         # A blackhole acknowledges what it relays, then discards it.
         if self._attackers.get(to_id) == "blackhole" and to_id != bundle.destination:
             receiver.remove_bundle(bundle.bundle_id)
+            # It acknowledged the bundle, so senders consider it handled and never
+            # re-offer it (has_bundle() consults this set).
+            receiver.delivered_ids.add(bundle.bundle_id)
             self._attack_event("blackhole", from_id, to_id, bundle.bundle_id)
             return
 
         if to_id == bundle.destination:
-            self._handle_delivery(bundle, receiver)
+            self._handle_delivery(bundle, receiver, from_id)
         self._forward_during_contacts(receiver)
 
     def _handle_contact_end(self, event: SimEvent) -> None:
@@ -782,8 +791,17 @@ class SimulationEngine:
         # A new bundle can use the contacts the source has right now.
         self._forward_during_contacts(source_node)
 
-    def _handle_delivery(self, bundle: SimBundle, dest_node: Node) -> None:
-        """Handle bundle delivery at the destination."""
+    def _handle_delivery(
+        self, bundle: SimBundle, dest_node: Node, from_id: str | None = None
+    ) -> None:
+        """Handle bundle delivery at the destination.
+
+        Args:
+            bundle: The arriving copy.
+            dest_node: The destination node.
+            from_id: The node that sent this copy; a copy that fails verification
+                is refused from that sender from then on.
+        """
         if bundle.delivered:
             return
 
@@ -822,8 +840,11 @@ class SimulationEngine:
                     else:
                         self._metrics.attack_stats["auth_false_positive"] += 1
                 if event_type == "INTEGRITY_FAIL":
-                    # Discard the bad copy so a genuine copy can still arrive.
+                    # Discard the bad copy so a genuine copy can still arrive, but do
+                    # not accept this bundle from the same sender again.
                     dest_node.remove_bundle(bundle.bundle_id)
+                    if from_id is not None:
+                        dest_node.refuses.add((bundle.bundle_id, from_id))
                 self._metrics.log_event(
                     event_type,
                     self.current_time,
