@@ -12,6 +12,8 @@ import os
 import struct
 import tempfile
 
+import pytest
+
 from simulator.pcap_logger import (
     PcapBundleLogger,
     _build_ethernet_header,
@@ -367,3 +369,89 @@ class TestPcapBundleLogger:
             assert b"\x9f" in data[24:]
         finally:
             os.unlink(pcap_path)
+
+
+class TestLargePayloads:
+    """Payloads above one UDP datagram are sent as BPv7 fragments."""
+
+    @staticmethod
+    def _frames(path: str) -> list[bytes]:
+        data = open(path, "rb").read()
+        frames, pos = [], 24
+        while pos < len(data):
+            cap_len = struct.unpack("<I", data[pos + 8 : pos + 12])[0]
+            frames.append(data[pos + 16 : pos + 16 + cap_len])
+            pos += 16 + cap_len
+        return frames
+
+    def test_fragment_encoding_sets_flag_and_fields(self) -> None:
+        plain = encode_bpv7_bundle(source="a", destination="b", payload=b"x")
+        frag = encode_bpv7_bundle(
+            source="a", destination="b", payload=b"x", fragment_offset=100, total_adu_length=500
+        )
+        assert frag != plain
+        assert len(frag) > len(plain)  # two extra primary-block fields
+
+    def test_fragment_fields_must_come_together(self) -> None:
+        with pytest.raises(ValueError):
+            encode_bpv7_bundle(source="a", destination="b", payload=b"x", fragment_offset=1)
+
+    def test_large_transfer_is_fragmented_into_valid_frames(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
+        from simulator.pcap_logger import MAX_FRAGMENT_PAYLOAD, PcapBundleLogger
+
+        size = MAX_FRAGMENT_PAYLOAD * 2 + 123
+        path = str(tmp_path / "big.pcap")
+        with PcapBundleLogger(path) as logger:
+            logger.log_bundle_transfer("node-0", "node-1", b"\xab" * size, sim_time=1.0)
+            assert logger.packet_count == 3
+        frames = self._frames(path)
+        assert len(frames) == 3
+        for frame in frames:
+            ip_total = struct.unpack("!H", frame[16:18])[0]
+            udp_len = struct.unpack("!H", frame[38:40])[0]
+            assert ip_total == len(frame) - 14 <= 65535
+            assert udp_len == ip_total - 20
+
+    def test_small_transfer_is_one_packet(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
+        from simulator.pcap_logger import PcapBundleLogger
+
+        with PcapBundleLogger(str(tmp_path / "s.pcap")) as logger:
+            logger.log_bundle_transfer("node-0", "node-1", b"hello", sim_time=1.0)
+            assert logger.packet_count == 1
+
+
+class TestEngineCapture:
+    """What the simulator puts on the wire."""
+
+    def _run(self, tmp_path, payload: bytes):  # type: ignore[no-untyped-def]
+        import contextlib
+        import io
+
+        from simulator.engine import SimulationEngine, create_router
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            engine = SimulationEngine(
+                router=create_router("epidemic"),
+                num_nodes=4,
+                duration=600,
+                scenario="disaster",
+                seed=2,
+                message_rate=3.0,
+                output_path=str(tmp_path),
+                enable_pcap=True,
+                custom_payload=payload,
+                verbose=False,
+            )
+            metrics = engine.run()
+        return metrics, (tmp_path / "bundles_epidemic.pcap").read_bytes()
+
+    def test_pcap_contains_ciphertext_not_plaintext(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
+        marker = b"TOP-SECRET-MARKER-7f3a"
+        metrics, pcap = self._run(tmp_path, marker)
+        assert metrics.total_transfers > 0
+        assert marker not in pcap
+
+    def test_large_payload_with_pcap_does_not_crash(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
+        metrics, pcap = self._run(tmp_path, b"A" * 200_000)
+        assert metrics.total_bundles > 0
+        assert len(pcap) > 24

@@ -47,3 +47,7 @@ python run_simulation.py --router epidemic --nodes 10 --pcap --live-udp
 ## Enabling via Web UI
 
 In the web dashboard, PCAP capture is controlled by the `enable_pcap` field in `SimulationConfig`. When enabled, the PCAP file path is returned in the `SimulationResult.pcap_file` field.
+
+## What is captured
+
+The capture shows what is on the wire: for encrypted bundles the BPv7 payload block carries the **ciphertext** (the serialized RSA-AES/CP-ABE envelope), never the plaintext. A UDP datagram holds at most 65,507 bytes, so payloads larger than 60,000 bytes are sent as **BPv7 bundle fragments** (RFC 9171, bundle-is-a-fragment flag, fragment offset and total application data unit length in the primary block), all sharing one creation timestamp and sequence number. One large transfer therefore appears as several packets.
