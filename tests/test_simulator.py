@@ -427,3 +427,88 @@ def test_cli_contact_plan(tmp_path: Path) -> None:
         )
         == 1
     )
+
+
+# --- continuous forwarding during a contact -------------------------------------------------
+
+
+def test_bundles_created_mid_contact_are_forwarded_in_that_contact(tmp_path: Path) -> None:
+    plan = [{"node_a": "node-0", "node_b": "node-1", "start": 50, "end": 550}]
+    engine = _plan_engine(tmp_path, plan, nodes=2, message_rate=12.0)
+    engine.run()
+    details = engine.get_bundle_details()
+    late = [e for e in _transfers(engine) if details[e["bundle_id"]]["creation_time"] > 60]
+    assert late, "bundles created after the contact began must still be sent during it"
+    assert all(e["time"] <= 550 for e in late)
+
+
+def test_multi_hop_within_one_overlapping_window(tmp_path: Path) -> None:
+    """One bundle, created at a known time, must cross both links without waiting for a new contact."""
+    import heapq
+
+    from simulator.models import EventType, SimEvent
+
+    plan = [
+        {"node_a": "node-0", "node_b": "node-1", "start": 50, "end": 550},
+        {"node_a": "node-1", "node_b": "node-2", "start": 50, "end": 550},
+    ]
+    engine = _plan_engine(tmp_path, plan, nodes=3, message_rate=0.0)
+    heapq.heappush(
+        engine._event_queue,
+        SimEvent(
+            time=100.0,
+            event_type=EventType.BUNDLE_CREATE,
+            data={"source": "node-0", "destination": "node-2"},
+        ),
+    )
+    engine.run()
+    (detail,) = engine.get_bundle_details().values()
+    # Policy mismatch could refuse delivery, but the bundle must at least reach node-2.
+    reached = {e["node_to"] for e in _transfers(engine)}
+    assert reached == {"node-1", "node-2"}
+    assert all(100.0 <= e["time"] <= 550 for e in _transfers(engine))
+    assert detail["creation_time"] == 100.0
+
+
+def test_overlapping_contacts_of_one_pair_are_independent(tmp_path: Path) -> None:
+    plan = [
+        {"node_a": "node-0", "node_b": "node-1", "start": 100, "end": 300},
+        {"node_a": "node-0", "node_b": "node-1", "start": 150, "end": 500},
+    ]
+    engine = _plan_engine(tmp_path, plan, nodes=2, message_rate=12.0)
+    engine.run()
+    details = engine.get_bundle_details()
+    # The first contact ending at 300 must not tear down the second one.
+    after = [e for e in _transfers(engine) if details[e["bundle_id"]]["creation_time"] > 320]
+    assert after and all(e["time"] <= 500 for e in after)
+
+
+def test_prophet_plan_does_not_update_predictabilities() -> None:
+    from simulator.routers.prophet import PRoPHETRouter
+
+    router = PRoPHETRouter()
+    a, b = Node(node_id="a", buffer_size=5), Node(node_id="b", buffer_size=5)
+    router.on_node_join(a)
+    router.on_node_join(b)
+    router.on_contact(a, b, 10.0)  # the encounter updates the tables
+    snapshot = (dict(a.routing_table), dict(b.routing_table))
+    bundle = SimBundle(bundle_id="x", source="a", destination="z", creation_time=0.0, ttl=999)
+    a.add_bundle(bundle)
+    for t in (11.0, 12.0, 13.0):
+        router.plan(a, b, t)
+    assert (dict(a.routing_table), dict(b.routing_table)) == snapshot
+
+
+def test_in_flight_copies_are_not_resent(tmp_path: Path) -> None:
+    """With a long propagation delay, a bundle is sent to a peer once, not once per trigger."""
+    plan = [{"node_a": "node-0", "node_b": "node-1", "start": 10, "end": 580, "delay_s": 90}]
+    engine = _plan_engine(tmp_path, plan, nodes=2, message_rate=12.0)
+    engine.run()
+    pairs = Counter((e["node_to"], e["bundle_id"]) for e in _transfers(engine))
+    assert pairs and max(pairs.values()) == 1
+
+
+def test_inbound_marks_block_duplicate_planning() -> None:
+    node = Node(node_id="n", buffer_size=2)
+    node.inbound.add("b1")
+    assert node.has_bundle("b1") and not node.has_bundle("b2")

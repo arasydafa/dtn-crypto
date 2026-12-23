@@ -196,6 +196,24 @@ class PRoPHETRouter(BaseRouter):
         self._update_transitivity(node_a, node_b)
         self._update_transitivity(node_b, node_a)
 
+        return self.plan(node_a, node_b, current_time)
+
+    def plan(
+        self,
+        node_a: Node,
+        node_b: Node,
+        current_time: float,
+    ) -> list[tuple[str, str, SimBundle]]:
+        """Plan forwarding using the current predictabilities (no state update).
+
+        Args:
+            node_a: First node of the contact.
+            node_b: Second node of the contact.
+            current_time: Current simulation time.
+
+        Returns:
+            List of bundle transfers.
+        """
         transfers: list[tuple[str, str, SimBundle]] = []
 
         # Forward bundles from A to B if B has higher predictability
