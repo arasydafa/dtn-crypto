@@ -19,6 +19,12 @@ import argparse
 import os
 import sys
 
+from simulator.batch import (
+    export_batch_csv,
+    format_batch_table,
+    run_batch,
+    summarize_batch,
+)
 from simulator.engine import SimulationEngine, create_router
 from simulator.metrics import (
     SimulationMetrics,
@@ -107,6 +113,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--compare",
         action="store_true",
         help="Run all 3 routers and output comparison table",
+    )
+    parser.add_argument(
+        "--runs",
+        type=int,
+        default=1,
+        help=(
+            "Repeat over this many consecutive seeds (seed, seed+1, ...) and report "
+            "mean ± 95%% CI. With --compare, all routers share the same seeds (default: 1)"
+        ),
     )
     parser.add_argument(
         "--pcap",
@@ -257,6 +272,35 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
     return all_metrics
 
 
+def run_batch_mode(args: argparse.Namespace) -> None:
+    """Run a multi-seed batch and print mean ± 95% CI per router.
+
+    Args:
+        args: Parsed command-line arguments (``--runs`` must be >= 2).
+    """
+    routers = ["epidemic", "prophet", "spray"] if args.compare else [args.router]
+    seeds = list(range(args.seed, args.seed + args.runs))
+    config = load_custom_config(args.config) if args.config else None
+
+    def progress(router: str, done: int, total: int) -> None:
+        print(f"\r  [{done}/{total}] {router:<9}", end="", file=sys.stderr, flush=True)
+
+    results = run_batch(
+        routers,
+        args.scenario,
+        seeds,
+        nodes=args.nodes,
+        duration=args.duration,
+        message_rate=args.message_rate,
+        config=config,
+        progress=progress,
+    )
+    print(file=sys.stderr)
+    print(format_batch_table(summarize_batch(results), len(seeds)))
+    runs_csv, summary_csv = export_batch_csv(results, seeds, args.output, args.scenario)
+    print(f"\nWrote {runs_csv}\n      {summary_csv}")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Main entry point.
 
@@ -268,8 +312,14 @@ def main(argv: list[str] | None = None) -> int:
     """
     args = parse_args(argv)
 
+    if args.runs < 1:
+        print("Error: --runs must be >= 1.", file=sys.stderr)
+        return 1
+
     try:
-        if args.compare:
+        if args.runs > 1:
+            run_batch_mode(args)
+        elif args.compare:
             run_comparison(args)
         else:
             run_single(args)
