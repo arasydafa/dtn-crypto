@@ -8,6 +8,8 @@ FROM node:20-slim AS frontend-build
 WORKDIR /app/frontend
 
 COPY frontend/package.json frontend/package-lock.json ./
+# @omega-os/ui is vendored as a tarball referenced by package.json
+COPY frontend/vendor ./vendor
 RUN npm ci --no-audit --no-fund
 
 COPY frontend/ ./

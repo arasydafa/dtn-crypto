@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -280,3 +281,32 @@ def test_cli_attack_flag(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
         ]
     )
     assert code == 0 and "Attack activity" in capsys.readouterr().out
+
+
+# --- no ping-pong: rejected / swallowed bundles are not re-offered forever --------------------
+
+
+def transfer_counts(engine: SimulationEngine) -> Counter[tuple[str, str, str]]:
+    return Counter(
+        (e["node_from"], e["node_to"], e["bundle_id"])
+        for e in engine.get_event_log()
+        if e["type"] == "BUNDLE_TRANSFER"
+    )
+
+
+@pytest.mark.parametrize("attack", ["forge", "tamper", "blackhole"])
+def test_a_bundle_is_never_sent_over_the_same_link_twice(tmp_path: Path, attack: str) -> None:
+    """Regression: a destination that discarded a bad copy used to be offered it again, endlessly."""
+    plan = [{"node_a": "node-0", "node_b": "node-1", "start": 10, "end": 590}]
+    plan += [{"node_a": "node-1", "node_b": "node-2", "start": 10, "end": 590}]
+    engine = _plan_engine(tmp_path, plan, message_rate=12.0, attackers={"node-1": attack})
+    engine.run()
+    counts = transfer_counts(engine)
+    assert counts and max(counts.values()) == 1
+    assert len(engine.get_event_log()) < 2000, "event count exploded: bundles are being re-offered"
+
+
+def test_refused_bundles_are_remembered_per_sender(tmp_path: Path) -> None:
+    engine = run(tmp_path, {"node-1": "forge"})
+    refused = {r for n in engine.nodes.values() for r in n.refuses}
+    assert refused and all(bundle_id in engine._attack_bundles for bundle_id, _ in refused)

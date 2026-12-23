@@ -24,6 +24,9 @@ All notable changes to the DTN Crypto Simulator project.
 - CP-ABE is documented as a simulation-only stand-in
 
 ### Fixed
+- Frontend builds from a clean checkout: `@omega-os/ui` is vendored (`frontend/vendor/`) instead of pointing at a sibling folder, so `npm ci`, the Docker image and CI work; the 24 `no-explicit-any` lint errors in the graph are fixed and a frontend CI job lints and builds
+- Re-offering of rejected or swallowed bundles: a destination that discards a forged/tampered copy, or a blackhole that swallowed one, was offered the same bundle again and again during a contact (175k events for a 10-node run); nodes now remember refused (bundle, sender) pairs and swallowed bundles
+- `publish.yml` no longer publishes to PyPI on tags (the project is proprietary); it is manual and needs a typed confirmation
 - PCAP captures carried plaintext for encrypted bundles, and a payload over ~64 kB crashed the run
 - Transfers were stamped at contact start; they are now stamped when the bundle arrives (transmission time + propagation delay)
 - WebSocket handler hanging when a simulation raised; frontend stuck in "running" after a dropped connection

@@ -4,8 +4,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-// @omega-os/ui ships nested react 18 copies (file: dep installs its dev tree);
-// force every react import to the root React 19 copy to avoid
+// Defensive: force every react import to the root React 19 copy so a nested
+// react (e.g. from a linked @omega-os/ui dev tree) can never cause
 // "React Element from an older version of React" runtime errors.
 const reactRoot = path.resolve(__dirname, 'node_modules/react')
 const reactDomRoot = path.resolve(__dirname, 'node_modules/react-dom')
@@ -23,10 +23,10 @@ export default defineConfig({
     ],
   },
   server: {
-    // @omega-os/ui is a symlinked file: dep — allow serving its real path
-    // (self-hosted @fontsource files resolve inside the omega-os repo).
+    // @omega-os/ui is vendored as a tarball (vendor/) and installed into node_modules,
+    // so its self-hosted @fontsource files are served from node_modules.
     fs: {
-      allow: [path.resolve(__dirname, '..'), path.resolve(__dirname, '../../omega-os')],
+      allow: [path.resolve(__dirname, '..')],
     },
     proxy: {
       '/simulate': 'http://localhost:8000',
