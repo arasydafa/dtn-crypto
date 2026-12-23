@@ -16,9 +16,6 @@ build/
 venv/
 env/
 
-# UV
-uv.lock
-
 # Testing / Coverage
 .pytest_cache/
 htmlcov/
