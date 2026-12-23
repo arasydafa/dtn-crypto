@@ -9,7 +9,7 @@ on:
     push:
         branches: [main]
     pull_request:
-        branches: [main]
+    workflow_dispatch:
 
 jobs:
     frontend:
@@ -35,6 +35,9 @@ jobs:
 
             - name: Lint
               run: npm run lint
+
+            - name: Unit tests
+              run: npm test
 
             - name: Type-check and build
               run: npm run build

@@ -34,12 +34,15 @@
 
 .dtn-role-ring {
   fill: none;
-  stroke-width: 1.5;
+  stroke-width: 2.25;
   pointer-events: none;
 }
+/* Rings must stay readable on both themes: navy is invisible on the dark canvas. */
 .dtn-source-ring { stroke: var(--ot-navy); }
-.dtn-relay-ring { stroke: var(--ot-navy); stroke-dasharray: 3, 3; }
+.dtn-relay-ring { stroke: #b45309; stroke-dasharray: 4, 3; }
 .dtn-destination-ring { stroke: var(--ot-success); }
+html.dark .dtn-source-ring { stroke: #7db4ff; }
+html.dark .dtn-relay-ring { stroke: #fbbf24; }
 
 @keyframes dtn-dash { to { stroke-dashoffset: -12; } }
 @keyframes dtn-transfer-flow { to { stroke-dashoffset: -18; } }

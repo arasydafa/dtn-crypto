@@ -7,8 +7,8 @@
  * until phase 2-3.
  */
 
-import { Select, Slider, Textarea, Input, Button, Badge } from "@omega-os/ui";
-import { Settings, FileText, Layers, Package, Save, Download } from "lucide-react";
+import { Select, Slider, Textarea, Input, Button, Badge, Accordion } from "@omega-os/ui";
+import { Settings, FileText, Layers, Package, Download, ShieldCheck } from "lucide-react";
 import type { SimulationConfig, BundleDetail, InspectorTarget } from "../types";
 import FileUpload from "./FileUpload";
 import { useState } from "react";
@@ -151,7 +151,25 @@ export default function Sidebar({
     return (
         <div className="flex w-[280px] flex-shrink-0 flex-col gap-5 overflow-y-auto border-r border-ot-border bg-ot-bg p-5">
             <div className="flex flex-col gap-2.5">
-                <SectionTitle icon={<Settings size={16} aria-hidden />}>Configuration</SectionTitle>
+                <SectionTitle icon={<Layers size={16} aria-hidden />}>Scenarios</SectionTitle>
+                <div className="flex flex-col gap-1.5">
+                    {scenarios.map((s) => (
+                        <Button
+                            key={s.key}
+                            variant={config.scenario === s.key ? "primary" : "secondary"}
+                            size="sm"
+                            onClick={() => onConfigChange({ scenario: s.key })}
+                            title={s.desc}
+                            className="justify-start"
+                        >
+                            {s.name}
+                        </Button>
+                    ))}
+                </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+                <SectionTitle icon={<Settings size={16} aria-hidden />}>Network</SectionTitle>
 
                 <Select
                     label="Routing Algorithm"
@@ -167,6 +185,38 @@ export default function Sidebar({
                     <option value="spray">Spray-and-Wait (Binary)</option>
                 </Select>
 
+                <Slider
+                    label={`Node Count (${config.nodes})`}
+                    showValue={false}
+                    min={5}
+                    max={50}
+                    value={config.nodes}
+                    onChange={(v) => onConfigChange({ nodes: v })}
+                />
+
+                <Slider
+                    label={`Duration (sec) (${config.duration})`}
+                    showValue={false}
+                    min={60}
+                    max={7200}
+                    step={60}
+                    value={config.duration}
+                    onChange={(v) => onConfigChange({ duration: v })}
+                />
+
+                <Slider
+                    label={`Message Rate (msg/min) (${config.message_rate.toFixed(1)})`}
+                    showValue={false}
+                    min={0.1}
+                    max={10}
+                    step={0.1}
+                    value={config.message_rate}
+                    onChange={(v) => onConfigChange({ message_rate: v })}
+                />
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+                <SectionTitle icon={<ShieldCheck size={16} aria-hidden />}>Security</SectionTitle>
                 <Select
                     label="CP-ABE Backend"
                     value={config.cpabe_backend ?? "simulated"}
@@ -206,35 +256,6 @@ export default function Sidebar({
                         onChange={(v) => onConfigChange({ attacker_fraction: v / 100 })}
                     />
                 )}
-
-                <Slider
-                    label={`Node Count (${config.nodes})`}
-                    showValue={false}
-                    min={5}
-                    max={50}
-                    value={config.nodes}
-                    onChange={(v) => onConfigChange({ nodes: v })}
-                />
-
-                <Slider
-                    label={`Duration (sec) (${config.duration})`}
-                    showValue={false}
-                    min={60}
-                    max={7200}
-                    step={60}
-                    value={config.duration}
-                    onChange={(v) => onConfigChange({ duration: v })}
-                />
-
-                <Slider
-                    label={`Message Rate (msg/min) (${config.message_rate.toFixed(1)})`}
-                    showValue={false}
-                    min={0.1}
-                    max={10}
-                    step={0.1}
-                    value={config.message_rate}
-                    onChange={(v) => onConfigChange({ message_rate: v })}
-                />
             </div>
 
             <div className="flex flex-col gap-2.5">
@@ -250,8 +271,14 @@ export default function Sidebar({
                 />
             </div>
 
-            <div className="flex flex-col gap-2.5">
-                <SectionTitle icon={<FileText size={16} aria-hidden />}>Custom Payload</SectionTitle>
+            <Accordion
+                mode="multiple"
+                items={[
+                    {
+                        id: "payload",
+                        title: "Custom payload",
+                        content: (
+                            <div className="flex flex-col gap-2.5">
                 <Textarea
                     label="Payload Text"
                     placeholder="Enter custom payload text (max 1MB)..."
@@ -269,28 +296,14 @@ export default function Sidebar({
                     }
                     currentPayload={config.payload_text}
                 />
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-                <SectionTitle icon={<Layers size={16} aria-hidden />}>Scenarios</SectionTitle>
-                <div className="flex flex-col gap-1.5">
-                    {scenarios.map((s) => (
-                        <Button
-                            key={s.key}
-                            variant={config.scenario === s.key ? "primary" : "secondary"}
-                            size="sm"
-                            onClick={() => onConfigChange({ scenario: s.key })}
-                            title={s.desc}
-                            className="justify-start"
-                        >
-                            {s.name}
-                        </Button>
-                    ))}
-                </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-                <SectionTitle icon={<Save size={16} aria-hidden />}>Presets</SectionTitle>
+                            </div>
+                        ),
+                    },
+                    {
+                        id: "presets",
+                        title: "Saved presets",
+                        content: (
+                            <div className="flex flex-col gap-2.5">
                 <div className="flex gap-1.5">
                     <Input
                         placeholder="Preset name..."
@@ -335,7 +348,11 @@ export default function Sidebar({
                         ))}
                     </div>
                 )}
-            </div>
+                            </div>
+                        ),
+                    },
+                ]}
+            />
 
             {bundleDetails.length > 0 && (
                 <div className="flex flex-col gap-2.5">
@@ -391,7 +408,7 @@ export default function Sidebar({
 
             <div className="mt-auto border-t border-ot-border pt-4 text-center">
                 <p className="text-[10px] leading-relaxed text-ot-muted">
-                    Made by <span className="font-semibold text-navy">Arasy Dafa Sulistya Kurniawan</span>
+                    Made by <span className="font-semibold text-ot-text">Arasy Dafa Sulistya Kurniawan</span>
                 </p>
             </div>
 

@@ -10,8 +10,8 @@ interface Props {
 }
 
 const typeMeta: Record<string, { label: string; level: LogLevel; icon: ReactElement }> = {
-    CONTACT_START: { label: "CONTACT", level: "info", icon: <Link size={12} aria-hidden /> },
-    CONTACT_END: { label: "CONTACT", level: "debug", icon: <Unlink size={12} aria-hidden /> },
+    CONTACT_START: { label: "CONTACT UP", level: "info", icon: <Link size={12} aria-hidden /> },
+    CONTACT_END: { label: "CONTACT DOWN", level: "debug", icon: <Unlink size={12} aria-hidden /> },
     BUNDLE_CREATE: { label: "CREATE", level: "info", icon: <Package size={12} aria-hidden /> },
     BUNDLE_TRANSFER: { label: "TRANSFER", level: "info", icon: <Send size={12} aria-hidden /> },
     BUNDLE_DELIVER: { label: "DELIVER", level: "info", icon: <Check size={12} aria-hidden /> },
@@ -60,7 +60,6 @@ function getEventDetail(evt: SimulationEvent): string {
 
 export default function EventLog({ events }: Props) {
     const [activeFilter, setActiveFilter] = useState<string>("ALL");
-    const [searchText, setSearchText] = useState("");
 
     const eventTypes = useMemo(() => {
         const types = new Set<string>();
@@ -81,30 +80,11 @@ export default function EventLog({ events }: Props) {
         if (activeFilter !== "ALL") {
             result = result.filter((e) => e.type === activeFilter);
         }
-        if (searchText) {
-            const q = searchText.toLowerCase();
-            result = result.filter((e) =>
-                e.bundle_id.toLowerCase().includes(q) ||
-                e.node_from.toLowerCase().includes(q) ||
-                e.node_to.toLowerCase().includes(q) ||
-                getEventDetail(e).toLowerCase().includes(q)
-            );
-        }
         return result;
-    }, [events, activeFilter, searchText]);
+    }, [events, activeFilter]);
 
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-                <input
-                    className="h-10 w-full rounded-ot-md border border-ot-border bg-ot-bg px-3 font-sans text-sm text-ot-text outline-none transition-shadow placeholder:text-ot-muted focus:border-navy"
-                    style={{ flex: 1 }}
-                    placeholder="Search events..."
-                    value={searchText}
-                    onChange={(e) => setSearchText(e.target.value)}
-                />
-                <span className="whitespace-nowrap text-xs text-ot-muted">{filtered.length} / {events.length}</span>
-            </div>
             <div className="flex flex-wrap gap-1.5">
                 <Button
                     variant={activeFilter === "ALL" ? "primary" : "secondary"}

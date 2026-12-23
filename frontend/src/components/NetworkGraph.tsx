@@ -178,6 +178,10 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
     /** Plaintext previews by bundle id, taken from BUNDLE_CREATE events, for the tooltip. */
     const previewsRef = useRef<Map<string, string>>(new Map());
     const runIdRef = useRef(runId);
+    /** Fits the whole graph into the viewport (set up with the zoom behaviour). */
+    const fitRef = useRef<() => void>(() => {});
+    /** True while a large batch of events is replayed at once (scrubbing): skip per-transfer animation. */
+    const skipDotsRef = useRef(false);
     const nodeRolesRef = useRef<Record<string, Set<NodeRole>>>( {});
 
     /**
@@ -425,10 +429,25 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             });
         svg.call(zoom);
 
-        // Double-click to reset zoom
-        svg.on("dblclick.zoom", () => {
-            svg.transition().duration(300).call(zoom.transform, d3.zoomIdentity);
-        });
+        // Fit all nodes into the viewport (leaves room for the toolbar and the legend/replay bar)
+        const fitToView = () => {
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            const ns = nodesRef.current;
+            if (!ns.length || ns.some((n) => n.x == null || n.y == null)) return;
+            const xs = ns.map((n) => n.x as number);
+            const ys = ns.map((n) => n.y as number);
+            const minX = Math.min(...xs) - 70, maxX = Math.max(...xs) + 70;
+            const minY = Math.min(...ys) - 60, maxY = Math.max(...ys) + 85;
+            const k = Math.max(0.3, Math.min(2.2, Math.min(w / (maxX - minX), h / (maxY - minY))));
+            const tx = w / 2 - (k * (minX + maxX)) / 2;
+            const ty = h / 2 - (k * (minY + maxY)) / 2;
+            svg.transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(k));
+        };
+        fitRef.current = fitToView;
+
+        // Double-click to fit the graph to the view
+        svg.on("dblclick.zoom", () => fitToView());
 
         // Create nodes with initial positions (random; layout useEffect will reposition)
         const nodes: GraphNode[] = Array.from({ length: numNodes }, (_, i) => ({
@@ -541,6 +560,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                     .attr("cy", (d) => d.y);
             });
 
+        simulation.on("end", fitToView);
         simRef.current = simulation;
         renderGraph();
 
@@ -675,6 +695,8 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
 
         simRef.current = simulation;
         renderGraph();
+        const fitTimer = setTimeout(() => fitRef.current(), 900);
+        return () => clearTimeout(fitTimer);
     }, [layout, renderGraph]);
 
     /**
@@ -788,38 +810,40 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                         });
                     }
 
-                    // Track active transfer for tooltip
-                    const preview = previewsRef.current.get(evt.bundle_id);
-                    activeTransfersRef.current.push({
-                        bundleId: evt.bundle_id,
-                        from: evt.node_from,
-                        to: evt.node_to,
-                        payloadPreview: preview ? preview.slice(0, 100) : undefined,
-                    });
+                    if (!skipDotsRef.current) {
+                        // Track active transfer for tooltip
+                        const preview = previewsRef.current.get(evt.bundle_id);
+                        activeTransfersRef.current.push({
+                            bundleId: evt.bundle_id,
+                            from: evt.node_from,
+                            to: evt.node_to,
+                            payloadPreview: preview ? preview.slice(0, 100) : undefined,
+                        });
 
-                    // Animated dot
-                    const dotId = evt.bundle_id + "-" + Math.random().toString(36).slice(2, 6);
-                    const dot = { id: dotId, x: src.x, y: src.y, color: "var(--ot-warning)" };
-                    bundleTransitsRef.current.push(dot);
-                    const dur = Math.max(50, 400 / animationSpeed);
-                    const startTime = performance.now();
-                    const srcX = src.x, srcY = src.y, dstX = dst.x, dstY = dst.y;
-                    const animate = (now: number) => {
-                        const t = Math.min((now - startTime) / dur, 1);
-                        dot.x = srcX + (dstX - srcX) * t;
-                        dot.y = srcY + (dstY - srcY) * t;
-                        if (t < 1) {
-                            requestAnimationFrame(animate);
-                        } else {
-                            bundleTransitsRef.current = bundleTransitsRef.current.filter(
-                                (b) => b.id !== dotId,
-                            );
-                            activeTransfersRef.current = activeTransfersRef.current.filter(
-                                (tr: ActiveTransfer) => !(tr.bundleId === evt.bundle_id && tr.to === evt.node_to),
-                            );
-                        }
-                    };
-                    requestAnimationFrame(animate);
+                        // Animated dot
+                        const dotId = evt.bundle_id + "-" + Math.random().toString(36).slice(2, 6);
+                        const dot = { id: dotId, x: src.x, y: src.y, color: "var(--ot-warning)" };
+                        bundleTransitsRef.current.push(dot);
+                        const dur = Math.max(50, 400 / animationSpeed);
+                        const startTime = performance.now();
+                        const srcX = src.x, srcY = src.y, dstX = dst.x, dstY = dst.y;
+                        const animate = (now: number) => {
+                            const t = Math.min((now - startTime) / dur, 1);
+                            dot.x = srcX + (dstX - srcX) * t;
+                            dot.y = srcY + (dstY - srcY) * t;
+                            if (t < 1) {
+                                requestAnimationFrame(animate);
+                            } else {
+                                bundleTransitsRef.current = bundleTransitsRef.current.filter(
+                                    (b) => b.id !== dotId,
+                                );
+                                activeTransfersRef.current = activeTransfersRef.current.filter(
+                                    (tr: ActiveTransfer) => !(tr.bundleId === evt.bundle_id && tr.to === evt.node_to),
+                                );
+                            }
+                        };
+                        requestAnimationFrame(animate);
+                    }
                 }
                 bufferCountsRef.current[evt.node_to] =
                     (bufferCountsRef.current[evt.node_to] || 0) + 1;
@@ -861,9 +885,12 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         const newEvents = events.slice(start);
         processedRef.current = events.length;
 
+        // Jumping many events at once (replay scrubbing) must not spawn thousands of animations.
+        skipDotsRef.current = newEvents.length > 60;
         for (const evt of newEvents) {
             processEvent(evt);
         }
+        skipDotsRef.current = false;
 
         computeNodeRoles(newEvents, nodeRolesRef.current);
         renderTransferLines();
