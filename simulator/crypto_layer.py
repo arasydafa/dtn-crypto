@@ -64,13 +64,9 @@ class CryptoLayer:
         self._cpabe_service = CPABEService()
         self._master_key: CPABEMasterKey
         self._public_params: CPABEPublicParams
-        self._master_key, self._public_params = self._cpabe_service.setup(
-            key_id="dtn-sim"
-        )
+        self._master_key, self._public_params = self._cpabe_service.setup(key_id="dtn-sim")
         self._attribute_assignments = attribute_assignments or {}
-        self._bundle_builder = BundleBuilder(
-            self._cpabe_service, self._public_params
-        )
+        self._bundle_builder = BundleBuilder(self._cpabe_service, self._public_params)
 
     def setup_node_keys(self, node: Node) -> None:
         """Generate and assign RSA and CP-ABE keys to a node.
@@ -149,8 +145,7 @@ class CryptoLayer:
             bundle.encrypted_payload = secure_bundle.encrypted_payload
             bundle.payload_hash = secure_bundle.metadata.payload_hash
         except Exception:
-            logger.exception(
-                "Encryption failed for bundle %s", bundle.bundle_id)
+            logger.exception("Encryption failed for bundle %s", bundle.bundle_id)
             return
 
         elapsed_ms = (time.perf_counter() - start) * 1000

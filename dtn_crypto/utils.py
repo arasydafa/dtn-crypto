@@ -33,8 +33,7 @@ def generate_rsa_keypair(
         ValueError: If key_size is less than 2048.
     """
     if key_size < 2048:
-        raise ValueError(
-            "RSA key size must be at least 2048 bits for security.")
+        raise ValueError("RSA key size must be at least 2048 bits for security.")
     private_key = rsa.generate_private_key(
         public_exponent=public_exponent,
         key_size=key_size,
@@ -56,8 +55,7 @@ def generate_aes_key(key_size: int = 256) -> bytes:
         ValueError: If key_size is not 128, 192, or 256.
     """
     if key_size not in (128, 192, 256):
-        raise ValueError(
-            f"Invalid AES key size: {key_size}. Must be 128, 192, or 256.")
+        raise ValueError(f"Invalid AES key size: {key_size}. Must be 128, 192, or 256.")
     return os.urandom(key_size // 8)
 
 

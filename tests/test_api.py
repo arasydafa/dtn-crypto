@@ -80,14 +80,17 @@ class TestSimulateEndpoint:
 
     def test_simulate_with_defaults(self) -> None:
         """Simulation runs with default parameters."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic",
-            "nodes": 5,
-            "duration": 120,
-            "scenario": "disaster",
-            "seed": 42,
-            "message_rate": 0.5,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 5,
+                "duration": 120,
+                "scenario": "disaster",
+                "seed": 42,
+                "message_rate": 0.5,
+            },
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert "metrics" in data
@@ -95,14 +98,17 @@ class TestSimulateEndpoint:
 
     def test_simulate_metrics_structure(self) -> None:
         """Simulation result contains expected metric fields."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic",
-            "nodes": 5,
-            "duration": 120,
-            "scenario": "disaster",
-            "seed": 42,
-            "message_rate": 0.5,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 5,
+                "duration": 120,
+                "scenario": "disaster",
+                "seed": 42,
+                "message_rate": 0.5,
+            },
+        )
         metrics = resp.json()["metrics"]
         assert "total_bundles" in metrics
         assert "delivered_bundles" in metrics
@@ -114,54 +120,66 @@ class TestSimulateEndpoint:
 
     def test_simulate_prophet_router(self) -> None:
         """Simulation runs with PRoPHET router."""
-        resp = client.post("/simulate", json={
-            "router": "prophet",
-            "nodes": 5,
-            "duration": 120,
-            "scenario": "disaster",
-            "seed": 42,
-            "message_rate": 0.5,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "prophet",
+                "nodes": 5,
+                "duration": 120,
+                "scenario": "disaster",
+                "seed": 42,
+                "message_rate": 0.5,
+            },
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["metrics"]["router_name"] == "prophet"
 
     def test_simulate_spray_router(self) -> None:
         """Simulation runs with Spray-and-Wait router."""
-        resp = client.post("/simulate", json={
-            "router": "spray",
-            "nodes": 5,
-            "duration": 120,
-            "scenario": "disaster",
-            "seed": 42,
-            "message_rate": 0.5,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "spray",
+                "nodes": 5,
+                "duration": 120,
+                "scenario": "disaster",
+                "seed": 42,
+                "message_rate": 0.5,
+            },
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["metrics"]["router_name"] == "spray"
 
     def test_simulate_deepspace_scenario(self) -> None:
         """Simulation runs with deepspace scenario."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic",
-            "nodes": 5,
-            "duration": 120,
-            "scenario": "deepspace",
-            "seed": 42,
-            "message_rate": 0.5,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 5,
+                "duration": 120,
+                "scenario": "deepspace",
+                "seed": 42,
+                "message_rate": 0.5,
+            },
+        )
         assert resp.status_code == 200
 
     def test_simulate_military_scenario(self) -> None:
         """Simulation runs with military scenario."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic",
-            "nodes": 5,
-            "duration": 120,
-            "scenario": "military",
-            "seed": 42,
-            "message_rate": 0.5,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 5,
+                "duration": 120,
+                "scenario": "military",
+                "seed": 42,
+                "message_rate": 0.5,
+            },
+        )
         assert resp.status_code == 200
 
     def test_simulate_reproducible_with_seed(self) -> None:
@@ -184,27 +202,33 @@ class TestSimulateEndpoint:
 
     def test_simulate_event_log_not_empty(self) -> None:
         """Simulation produces a non-empty event log."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic",
-            "nodes": 5,
-            "duration": 300,
-            "scenario": "disaster",
-            "seed": 42,
-            "message_rate": 1.0,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 5,
+                "duration": 300,
+                "scenario": "disaster",
+                "seed": 42,
+                "message_rate": 1.0,
+            },
+        )
         events = resp.json()["event_log"]
         assert len(events) > 0
 
     def test_simulate_event_log_has_types(self) -> None:
         """Event log contains expected event types."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic",
-            "nodes": 8,
-            "duration": 600,
-            "scenario": "disaster",
-            "seed": 42,
-            "message_rate": 1.0,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 8,
+                "duration": 600,
+                "scenario": "disaster",
+                "seed": 42,
+                "message_rate": 1.0,
+            },
+        )
         events = resp.json()["event_log"]
         types = {e["type"] for e in events}
         assert "BUNDLE_CREATE" in types
@@ -212,36 +236,51 @@ class TestSimulateEndpoint:
 
     def test_simulate_invalid_router_rejected(self) -> None:
         """Invalid router name is rejected with 422."""
-        resp = client.post("/simulate", json={
-            "router": "invalid",
-            "nodes": 5,
-            "duration": 120,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "invalid",
+                "nodes": 5,
+                "duration": 120,
+            },
+        )
         assert resp.status_code == 422
 
     def test_simulate_nodes_too_low_rejected(self) -> None:
         """Node count below minimum is rejected."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic",
-            "nodes": 1,
-            "duration": 120,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 1,
+                "duration": 120,
+            },
+        )
         assert resp.status_code == 422
 
     def test_simulate_duration_too_low_rejected(self) -> None:
         """Duration below minimum is rejected."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic",
-            "nodes": 5,
-            "duration": 10,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 5,
+                "duration": 10,
+            },
+        )
         assert resp.status_code == 422
 
     def test_simulate_has_integrity_failures_field(self) -> None:
         """Metrics response includes integrity_failures."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic", "nodes": 3, "duration": 60, "seed": 42,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 3,
+                "duration": 60,
+                "seed": 42,
+            },
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert "integrity_failures" in data["metrics"]
@@ -249,21 +288,32 @@ class TestSimulateEndpoint:
 
     def test_simulate_has_transmission_time_field(self) -> None:
         """Metrics response includes avg_transmission_time_ms."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic", "nodes": 3, "duration": 60, "seed": 42,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 3,
+                "duration": 60,
+                "seed": 42,
+            },
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert "avg_transmission_time_ms" in data["metrics"]
-        assert isinstance(
-            data["metrics"]["avg_transmission_time_ms"], (int, float))
+        assert isinstance(data["metrics"]["avg_transmission_time_ms"], (int, float))
 
     def test_simulate_with_custom_payload_text(self) -> None:
         """Simulation with custom payload_text works."""
-        resp = client.post("/simulate", json={
-            "router": "epidemic", "nodes": 3, "duration": 60, "seed": 42,
-            "payload_text": "Hello DTN thesis!",
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 3,
+                "duration": 60,
+                "seed": 42,
+                "payload_text": "Hello DTN thesis!",
+            },
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["metrics"]["total_bundles"] >= 0
@@ -271,8 +321,13 @@ class TestSimulateEndpoint:
     def test_simulate_rejects_oversized_payload(self) -> None:
         """Payload text exceeding 1MB is rejected."""
         huge_text = "x" * 1_048_577
-        resp = client.post("/simulate", json={
-            "router": "epidemic", "nodes": 3, "duration": 60,
-            "payload_text": huge_text,
-        })
+        resp = client.post(
+            "/simulate",
+            json={
+                "router": "epidemic",
+                "nodes": 3,
+                "duration": 60,
+                "payload_text": huge_text,
+            },
+        )
         assert resp.status_code == 422

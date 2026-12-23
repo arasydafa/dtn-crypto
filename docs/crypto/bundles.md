@@ -45,8 +45,10 @@ from dtn_crypto import BundleBuilder, BundleIntegrityError
 
 bundle = builder.create_secure_bundle(
     payload=b"critical telemetry data",
-    source="sensor-1", destination="ground-station",
-    dest_public_key=pub_key, policy=Policy("role:operator"),
+    source="sensor-1",
+    destination="ground-station",
+    dest_public_key=pub_key,
+    policy=Policy("role:operator"),
 )
 
 # Hash is stored in metadata

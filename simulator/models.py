@@ -263,8 +263,4 @@ class Node:
         Returns:
             List of bundles that are not delivered, expired, or dropped.
         """
-        return [
-            b
-            for b in self.buffer
-            if not b.delivered and not b.expired and not b.dropped
-        ]
+        return [b for b in self.buffer if not b.delivered and not b.expired and not b.dropped]

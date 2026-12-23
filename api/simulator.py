@@ -75,8 +75,7 @@ def _run_sync(
         Tuple of (SimulationMetrics, event_log, bundle_details, node_details).
     """
     router = create_router(config.router)
-    custom_payload = config.payload_text.encode(
-        "utf-8") if config.payload_text else None
+    custom_payload = config.payload_text.encode("utf-8") if config.payload_text else None
     engine = SimulationEngine(
         router=router,
         num_nodes=config.nodes,
@@ -107,7 +106,10 @@ async def run_simulation_async(config: SimulationConfig) -> SimulationResult:
     """
     loop = asyncio.get_running_loop()
     metrics, event_log, raw_bundles, raw_nodes = await loop.run_in_executor(
-        None, _run_sync, config, None,
+        None,
+        _run_sync,
+        config,
+        None,
     )
 
     events = [SimulationEvent(**evt) for evt in event_log]

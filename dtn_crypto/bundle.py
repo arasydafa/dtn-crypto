@@ -55,6 +55,7 @@ class BundlePriority(IntEnum):
         EXPEDITED: High priority, time-sensitive.
         CRITICAL: Highest priority, mission-critical data.
     """
+
     BULK = 0
     NORMAL = 1
     EXPEDITED = 2
@@ -77,6 +78,7 @@ class BundleMetadata:
         is_encrypted: Whether the payload is encrypted.
         crypto_layers: List of cryptographic layers applied (e.g., ["rsa_aes", "cpabe"]).
     """
+
     bundle_id: str
     source: str
     destination: str
@@ -177,6 +179,7 @@ class SecureBundle:
             or the raw payload bytes if unencrypted.
         cpabe_policy: The CP-ABE policy string applied to this bundle, if any.
     """
+
     metadata: BundleMetadata
     encrypted_payload: dict[str, str]
     cpabe_policy: str | None = None
@@ -227,8 +230,7 @@ class SecureBundle:
 
         try:
             # Layer 1 (Inner): CP-ABE decryption
-            plaintext = cpabe_service.decrypt(
-                cpabe_ct, cpabe_user_key, cpabe_public_params)
+            plaintext = cpabe_service.decrypt(cpabe_ct, cpabe_user_key, cpabe_public_params)
         except CPABEDecryptionError as e:
             raise BundleDecryptionError(
                 f"CP-ABE decryption failed for bundle {self.metadata.bundle_id}: {e}"
@@ -269,8 +271,7 @@ class SecureBundle:
             A SecureBundle instance.
         """
         return cls(
-            metadata=BundleMetadata.from_dict(
-                data["metadata"]),  # type: ignore[arg-type]
+            metadata=BundleMetadata.from_dict(data["metadata"]),  # type: ignore[arg-type]
             # type: ignore[assignment]
             encrypted_payload=data["encrypted_payload"],
             cpabe_policy=data.get("cpabe_policy"),  # type: ignore[arg-type]
@@ -371,9 +372,7 @@ class BundleBuilder:
         payload_hash = hashlib.sha256(payload).hexdigest()
 
         # Layer 1 (Inner): CP-ABE encryption under policy
-        cpabe_ct = self._cpabe_service.encrypt(
-            payload, self._cpabe_public_params, policy
-        )
+        cpabe_ct = self._cpabe_service.encrypt(payload, self._cpabe_public_params, policy)
         cpabe_ct_bytes = json.dumps(cpabe_ct.to_dict()).encode("utf-8")
 
         # Layer 2 (Outer): RSA-AES hybrid encryption

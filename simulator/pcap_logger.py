@@ -148,21 +148,25 @@ def encode_bpv7_bundle(
     dtn_time = max(0, int(creation_time - _DTN_EPOCH))
 
     # Primary Block: [version, flags, crc_type, dest, source, report_to, timestamp, lifetime]
-    primary_block = _cbor_encode_array([
-        _cbor_encode_uint(7),                          # version = 7
-        # bundle processing flags
-        _cbor_encode_uint(bundle_flags),
-        _cbor_encode_uint(0),                          # CRC type = none
-        _encode_eid_dtn(destination),                  # destination EID
-        _encode_eid_dtn(source),                       # source EID
-        # report-to EID (same as source)
-        _encode_eid_dtn(source),
-        _cbor_encode_array([                           # creation timestamp
-            _cbor_encode_uint(dtn_time),
-            _cbor_encode_uint(sequence),
-        ]),
-        _cbor_encode_uint(lifetime_ms),                # lifetime in ms
-    ])
+    primary_block = _cbor_encode_array(
+        [
+            _cbor_encode_uint(7),  # version = 7
+            # bundle processing flags
+            _cbor_encode_uint(bundle_flags),
+            _cbor_encode_uint(0),  # CRC type = none
+            _encode_eid_dtn(destination),  # destination EID
+            _encode_eid_dtn(source),  # source EID
+            # report-to EID (same as source)
+            _encode_eid_dtn(source),
+            _cbor_encode_array(
+                [  # creation timestamp
+                    _cbor_encode_uint(dtn_time),
+                    _cbor_encode_uint(sequence),
+                ]
+            ),
+            _cbor_encode_uint(lifetime_ms),  # lifetime in ms
+        ]
+    )
 
     # Annotate payload with bundle_id if provided
     if bundle_id:
@@ -171,21 +175,23 @@ def encode_bpv7_bundle(
         full_payload = payload
 
     # Payload Block: [block_type=1, block_num=1, flags=0, crc_type=0, data]
-    payload_block = _cbor_encode_array([
-        _cbor_encode_uint(1),                          # block type = payload
-        _cbor_encode_uint(1),                          # block number
-        _cbor_encode_uint(0),                          # block processing flags
-        _cbor_encode_uint(0),                          # CRC type = none
-        _cbor_encode_bstr(full_payload),               # payload data
-    ])
+    payload_block = _cbor_encode_array(
+        [
+            _cbor_encode_uint(1),  # block type = payload
+            _cbor_encode_uint(1),  # block number
+            _cbor_encode_uint(0),  # block processing flags
+            _cbor_encode_uint(0),  # CRC type = none
+            _cbor_encode_bstr(full_payload),  # payload data
+        ]
+    )
 
     # Bundle = indefinite-length CBOR array [ primary_block, payload_block, break ]
-    bundle = _cbor_indef_array_start() + primary_block + \
-        payload_block + _cbor_break()
+    bundle = _cbor_indef_array_start() + primary_block + payload_block + _cbor_break()
     return bundle
 
 
 # ---------- Network Frame Construction ----------
+
 
 def _build_ethernet_header(src_mac: bytes, dst_mac: bytes, ethertype: int = 0x0800) -> bytes:
     """Build an Ethernet II frame header.
@@ -481,9 +487,7 @@ class PcapBundleLogger:
         # Send live UDP if enabled
         if self._udp_sock is not None:
             try:
-                self._udp_sock.sendto(
-                    bpv7_data, ("127.0.0.1", self._live_port)
-                )
+                self._udp_sock.sendto(bpv7_data, ("127.0.0.1", self._live_port))
             except OSError:
                 pass  # Non-critical: live capture is best-effort
 

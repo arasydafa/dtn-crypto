@@ -40,9 +40,7 @@ app = FastAPI(
 # CORS — environment-driven origin allowlist
 # ---------------------------------------------------------------------------
 _allowed_origins = [
-    o.strip()
-    for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
-    if o.strip()
+    o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()
 ]
 
 app.add_middleware(

@@ -207,8 +207,10 @@ user_key = cpabe.keygen(master_key, public_params, ["role:receiver"])
 builder = BundleBuilder(cpabe, public_params)
 bundle = builder.create_secure_bundle(
     payload=b"Hello from deep space!",
-    source="mars-rover", destination="earth-station",
-    dest_public_key=pub_key, policy=Policy("role:receiver"),
+    source="mars-rover",
+    destination="earth-station",
+    dest_public_key=pub_key,
+    policy=Policy("role:receiver"),
 )
 
 # Decrypt at destination
@@ -281,8 +283,10 @@ from dtn_crypto import BundleBuilder, BundleIntegrityError
 
 bundle = builder.create_secure_bundle(
     payload=b"critical telemetry data",
-    source="sensor-1", destination="ground-station",
-    dest_public_key=pub_key, policy=Policy("role:operator"),
+    source="sensor-1",
+    destination="ground-station",
+    dest_public_key=pub_key,
+    policy=Policy("role:operator"),
 )
 
 # Hash is stored in metadata

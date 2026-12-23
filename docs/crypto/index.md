@@ -17,7 +17,10 @@ Additionally, SHA-256 hashing provides end-to-end integrity verification.
 
 ```python
 from dtn_crypto import (
-    CPABEService, Policy, BundleBuilder, generate_rsa_keypair,
+    CPABEService,
+    Policy,
+    BundleBuilder,
+    generate_rsa_keypair,
 )
 
 # Setup crypto systems
@@ -30,8 +33,10 @@ user_key = cpabe.keygen(master_key, public_params, ["role:receiver"])
 builder = BundleBuilder(cpabe, public_params)
 bundle = builder.create_secure_bundle(
     payload=b"Hello from deep space!",
-    source="mars-rover", destination="earth-station",
-    dest_public_key=pub_key, policy=Policy("role:receiver"),
+    source="mars-rover",
+    destination="earth-station",
+    dest_public_key=pub_key,
+    policy=Policy("role:receiver"),
 )
 
 # Decrypt at destination

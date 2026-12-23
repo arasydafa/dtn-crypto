@@ -96,6 +96,7 @@ Tests for FastAPI endpoints:
 import pytest
 from dtn_crypto import generate_rsa_keypair, hybrid_encrypt, hybrid_decrypt
 
+
 class TestHybridEncryption:
     """Tests for RSA-AES hybrid encryption."""
 

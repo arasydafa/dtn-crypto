@@ -66,16 +66,12 @@ class TestPolicyAttributeMatcher:
     def test_and_policy_both_present(self) -> None:
         """AND policy succeeds when both attributes are present."""
         policy = Policy("role:doctor AND dept:er")
-        assert PolicyAttributeMatcher.evaluate(
-            policy, ["role:doctor", "dept:er"]
-        )
+        assert PolicyAttributeMatcher.evaluate(policy, ["role:doctor", "dept:er"])
 
     def test_and_policy_one_missing(self) -> None:
         """AND policy fails when one attribute is missing."""
         policy = Policy("role:doctor AND dept:er")
-        assert not PolicyAttributeMatcher.evaluate(
-            policy, ["role:doctor", "dept:icu"]
-        )
+        assert not PolicyAttributeMatcher.evaluate(policy, ["role:doctor", "dept:icu"])
 
     def test_or_policy_first_present(self) -> None:
         """OR policy succeeds when first attribute is present."""
@@ -95,30 +91,16 @@ class TestPolicyAttributeMatcher:
     def test_nested_policy_with_parens(self) -> None:
         """Nested parenthesized policy evaluates correctly."""
         policy = Policy("(role:admin OR role:doctor) AND clearance:high")
-        assert PolicyAttributeMatcher.evaluate(
-            policy, ["role:doctor", "clearance:high"]
-        )
-        assert PolicyAttributeMatcher.evaluate(
-            policy, ["role:admin", "clearance:high"]
-        )
-        assert not PolicyAttributeMatcher.evaluate(
-            policy, ["role:doctor", "clearance:low"]
-        )
+        assert PolicyAttributeMatcher.evaluate(policy, ["role:doctor", "clearance:high"])
+        assert PolicyAttributeMatcher.evaluate(policy, ["role:admin", "clearance:high"])
+        assert not PolicyAttributeMatcher.evaluate(policy, ["role:doctor", "clearance:low"])
 
     def test_complex_nested_policy(self) -> None:
         """Complex nested policy with multiple levels."""
-        policy = Policy(
-            "(role:doctor AND dept:icu) OR (role:admin AND clearance:top)"
-        )
-        assert PolicyAttributeMatcher.evaluate(
-            policy, ["role:doctor", "dept:icu"]
-        )
-        assert PolicyAttributeMatcher.evaluate(
-            policy, ["role:admin", "clearance:top"]
-        )
-        assert not PolicyAttributeMatcher.evaluate(
-            policy, ["role:doctor", "clearance:top"]
-        )
+        policy = Policy("(role:doctor AND dept:icu) OR (role:admin AND clearance:top)")
+        assert PolicyAttributeMatcher.evaluate(policy, ["role:doctor", "dept:icu"])
+        assert PolicyAttributeMatcher.evaluate(policy, ["role:admin", "clearance:top"])
+        assert not PolicyAttributeMatcher.evaluate(policy, ["role:doctor", "clearance:top"])
 
     def test_case_insensitive_attributes(self) -> None:
         """Attribute matching is case-insensitive."""
@@ -128,16 +110,12 @@ class TestPolicyAttributeMatcher:
     def test_case_insensitive_operators(self) -> None:
         """Boolean operators are case-insensitive."""
         policy = Policy("role:doctor and dept:er")
-        assert PolicyAttributeMatcher.evaluate(
-            policy, ["role:doctor", "dept:er"]
-        )
+        assert PolicyAttributeMatcher.evaluate(policy, ["role:doctor", "dept:er"])
 
     def test_extra_attributes_still_match(self) -> None:
         """Having extra attributes beyond the policy still satisfies it."""
         policy = Policy("role:doctor")
-        assert PolicyAttributeMatcher.evaluate(
-            policy, ["role:doctor", "dept:er", "clearance:high"]
-        )
+        assert PolicyAttributeMatcher.evaluate(policy, ["role:doctor", "dept:er", "clearance:high"])
 
     def test_invalid_attribute_format_raises(self) -> None:
         """Invalid attribute format in policy raises PolicyParseError."""
@@ -210,9 +188,7 @@ class TestCPABESystem:
     ) -> None:
         """Decryption succeeds when user has superset of required attributes."""
         service, mk, pp = cpabe_system
-        user_key = service.keygen(
-            mk, pp, ["role:doctor", "dept:er", "clearance:top"]
-        )
+        user_key = service.keygen(mk, pp, ["role:doctor", "dept:er", "clearance:top"])
         policy = Policy("role:doctor AND dept:er")
         ct = service.encrypt(b"Medical data", pp, policy)
         result = service.decrypt(ct, user_key, pp)

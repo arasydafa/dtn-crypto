@@ -56,6 +56,7 @@ class Policy:
     Attributes:
         policy_string: The raw policy expression string.
     """
+
     policy_string: str
 
     def __post_init__(self) -> None:
@@ -95,9 +96,7 @@ class PolicyAttributeMatcher:
             PolicyParseError: If the policy string is malformed.
         """
         attr_set = set(a.strip().lower() for a in attributes)
-        return PolicyAttributeMatcher._eval_expr(
-            policy.policy_string.strip(), attr_set
-        )
+        return PolicyAttributeMatcher._eval_expr(policy.policy_string.strip(), attr_set)
 
     @staticmethod
     def _eval_expr(expr: str, attrs: set[str]) -> bool:
@@ -113,34 +112,29 @@ class PolicyAttributeMatcher:
         expr = expr.strip()
 
         # Remove outer matching parentheses if they wrap the entire expression
-        while expr.startswith("(") and PolicyAttributeMatcher._find_matching_paren(expr, 0) == len(expr) - 1:
+        while (
+            expr.startswith("(")
+            and PolicyAttributeMatcher._find_matching_paren(expr, 0) == len(expr) - 1
+        ):
             expr = expr[1:-1].strip()
 
         # Try to split on OR (lowest precedence) at the top level
         or_parts = PolicyAttributeMatcher._split_top_level(expr, "OR")
         if len(or_parts) > 1:
-            return any(
-                PolicyAttributeMatcher._eval_expr(part, attrs)
-                for part in or_parts
-            )
+            return any(PolicyAttributeMatcher._eval_expr(part, attrs) for part in or_parts)
 
         # Try to split on AND
         and_parts = PolicyAttributeMatcher._split_top_level(expr, "AND")
         if len(and_parts) > 1:
-            return all(
-                PolicyAttributeMatcher._eval_expr(part, attrs)
-                for part in and_parts
-            )
+            return all(PolicyAttributeMatcher._eval_expr(part, attrs) for part in and_parts)
 
         # Base case: single attribute
         attr = expr.strip().lower()
         if not attr:
             raise PolicyParseError("Empty attribute in policy expression.")
         # Validate attribute format
-        if not re.match(r'^[\w]+:[\w]+$', attr):
-            raise PolicyParseError(
-                f"Invalid attribute format: '{attr}'. Expected 'key:value'."
-            )
+        if not re.match(r"^[\w]+:[\w]+$", attr):
+            raise PolicyParseError(f"Invalid attribute format: '{attr}'. Expected 'key:value'.")
         return attr in attrs
 
     @staticmethod
@@ -223,12 +217,14 @@ class CPABEMasterKey:
         master_secret: The master secret bytes used for key derivation.
         key_id: Unique identifier for this master key.
     """
+
     master_secret: bytes
     key_id: str
 
     def to_dict(self) -> dict[str, str]:
         """Serialize to dictionary."""
         from .utils import bytes_to_base64
+
         return {
             "master_secret": bytes_to_base64(self.master_secret),
             "key_id": self.key_id,
@@ -238,6 +234,7 @@ class CPABEMasterKey:
     def from_dict(cls, data: dict[str, str]) -> CPABEMasterKey:
         """Deserialize from dictionary."""
         from .utils import base64_to_bytes
+
         return cls(
             master_secret=base64_to_bytes(data["master_secret"]),
             key_id=data["key_id"],
@@ -252,12 +249,14 @@ class CPABEPublicParams:
         public_seed: Public seed derived from master key for key derivation.
         key_id: Identifier matching the master key these params were derived from.
     """
+
     public_seed: bytes
     key_id: str
 
     def to_dict(self) -> dict[str, str]:
         """Serialize to dictionary."""
         from .utils import bytes_to_base64
+
         return {
             "public_seed": bytes_to_base64(self.public_seed),
             "key_id": self.key_id,
@@ -267,6 +266,7 @@ class CPABEPublicParams:
     def from_dict(cls, data: dict[str, str]) -> CPABEPublicParams:
         """Deserialize from dictionary."""
         from .utils import base64_to_bytes
+
         return cls(
             public_seed=base64_to_bytes(data["public_seed"]),
             key_id=data["key_id"],
@@ -283,6 +283,7 @@ class CPABEUserKey:
         key_material: Derived key material for decryption.
         key_id: Identifier matching the master key this was derived from.
     """
+
     user_id: str
     attributes: list[str]
     key_material: bytes
@@ -291,6 +292,7 @@ class CPABEUserKey:
     def to_dict(self) -> dict[str, object]:
         """Serialize to dictionary."""
         from .utils import bytes_to_base64
+
         return {
             "user_id": self.user_id,
             "attributes": self.attributes,
@@ -302,6 +304,7 @@ class CPABEUserKey:
     def from_dict(cls, data: dict[str, object]) -> CPABEUserKey:
         """Deserialize from dictionary."""
         from .utils import base64_to_bytes
+
         return cls(
             user_id=str(data["user_id"]),
             attributes=list(data["attributes"]),  # type: ignore[arg-type]
@@ -321,6 +324,7 @@ class CPABECiphertext:
         ciphertext: AES-GCM encrypted payload.
         key_id: Identifier of the CP-ABE system that created this.
     """
+
     policy: Policy
     encrypted_key: bytes
     nonce: bytes
@@ -330,6 +334,7 @@ class CPABECiphertext:
     def to_dict(self) -> dict[str, str]:
         """Serialize to dictionary."""
         from .utils import bytes_to_base64
+
         return {
             "policy": self.policy.policy_string,
             "encrypted_key": bytes_to_base64(self.encrypted_key),
@@ -342,6 +347,7 @@ class CPABECiphertext:
     def from_dict(cls, data: dict[str, str]) -> CPABECiphertext:
         """Deserialize from dictionary."""
         from .utils import base64_to_bytes
+
         return cls(
             policy=Policy(data["policy"]),
             encrypted_key=base64_to_bytes(data["encrypted_key"]),
@@ -394,8 +400,7 @@ class CPABEService:
         # Derive public seed from master secret
         public_seed = hashlib.sha256(b"cpabe-public:" + master_secret).digest()
         master_key = CPABEMasterKey(master_secret=master_secret, key_id=key_id)
-        public_params = CPABEPublicParams(
-            public_seed=public_seed, key_id=key_id)
+        public_params = CPABEPublicParams(public_seed=public_seed, key_id=key_id)
         return master_key, public_params
 
     def keygen(
@@ -482,8 +487,7 @@ class CPABEService:
             hashlib.sha256,
         ).digest()
         # XOR the symmetric key with the policy-derived key to "encrypt" it
-        encrypted_sym_key = bytes(a ^ b for a, b in zip(
-            sym_key, policy_key, strict=True))
+        encrypted_sym_key = bytes(a ^ b for a, b in zip(sym_key, policy_key, strict=True))
 
         return CPABECiphertext(
             policy=policy,
@@ -516,8 +520,7 @@ class CPABEService:
         # Check key_id matches
         if user_key.key_id != cpabe_ct.key_id:
             raise CPABEDecryptionError(
-                f"Key ID mismatch: user key '{user_key.key_id}' vs "
-                f"ciphertext '{cpabe_ct.key_id}'."
+                f"Key ID mismatch: user key '{user_key.key_id}' vs ciphertext '{cpabe_ct.key_id}'."
             )
 
         # Evaluate policy against user attributes
@@ -533,14 +536,12 @@ class CPABEService:
             b"cpabe-policy:" + cpabe_ct.policy.policy_string.strip().lower().encode("utf-8"),
             hashlib.sha256,
         ).digest()
-        sym_key = bytes(a ^ b for a, b in zip(
-            cpabe_ct.encrypted_key, policy_key, strict=True))
+        sym_key = bytes(a ^ b for a, b in zip(cpabe_ct.encrypted_key, policy_key, strict=True))
 
         # Decrypt the payload
         aesgcm = AESGCM(sym_key)
         try:
-            plaintext = aesgcm.decrypt(
-                cpabe_ct.nonce, cpabe_ct.ciphertext, None)
+            plaintext = aesgcm.decrypt(cpabe_ct.nonce, cpabe_ct.ciphertext, None)
         except Exception as e:
             raise CPABEDecryptionError(f"Decryption failed: {e}") from e
 

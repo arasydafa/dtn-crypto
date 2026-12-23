@@ -150,15 +150,13 @@ def _load_custom_payload(args: argparse.Namespace) -> bytes | None:
         SystemExit: On validation failure.
     """
     if args.payload_file and args.payload_text:
-        print("Error: --payload-file and --payload-text are mutually exclusive.",
-              file=sys.stderr)
+        print("Error: --payload-file and --payload-text are mutually exclusive.", file=sys.stderr)
         sys.exit(1)
 
     if args.payload_text:
         payload = args.payload_text.encode("utf-8")
         if len(payload) > _MAX_PAYLOAD_SIZE:
-            print(f"Error: payload text exceeds 1MB limit ({len(payload)} bytes).",
-                  file=sys.stderr)
+            print(f"Error: payload text exceeds 1MB limit ({len(payload)} bytes).", file=sys.stderr)
             sys.exit(1)
         return payload
 
@@ -173,8 +171,7 @@ def _load_custom_payload(args: argparse.Namespace) -> bytes | None:
         with open(path, "rb") as f:
             payload = f.read()
         if len(payload) > _MAX_PAYLOAD_SIZE:
-            print(f"Error: file exceeds 1MB limit ({len(payload)} bytes).",
-                  file=sys.stderr)
+            print(f"Error: file exceeds 1MB limit ({len(payload)} bytes).", file=sys.stderr)
             sys.exit(1)
         return payload
 

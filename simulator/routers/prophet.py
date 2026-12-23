@@ -84,8 +84,7 @@ class PRoPHETRouter(BaseRouter):
         Returns:
             Predictability value in [0, 1].
         """
-        preds: dict[str, float] = node.routing_table.get(
-            "predictabilities", {})
+        preds: dict[str, float] = node.routing_table.get("predictabilities", {})
         return preds.get(dest_id, 0.0)
 
     def _set_predictability(self, node: Node, dest_id: str, value: float) -> None:
@@ -96,8 +95,7 @@ class PRoPHETRouter(BaseRouter):
             dest_id: The destination node ID.
             value: New predictability value.
         """
-        preds: dict[str, float] = node.routing_table.setdefault(
-            "predictabilities", {})
+        preds: dict[str, float] = node.routing_table.setdefault("predictabilities", {})
         preds[dest_id] = min(max(value, 0.0), 1.0)
 
     def _age_predictabilities(self, node: Node, current_time: float) -> None:
@@ -118,8 +116,7 @@ class PRoPHETRouter(BaseRouter):
         k = elapsed / self.aging_interval
         aging_factor = self.gamma**k
 
-        preds: dict[str, float] = node.routing_table.get(
-            "predictabilities", {})
+        preds: dict[str, float] = node.routing_table.get("predictabilities", {})
         to_remove: list[str] = []
         for dest_id, pred in preds.items():
             new_pred = pred * aging_factor
@@ -159,8 +156,7 @@ class PRoPHETRouter(BaseRouter):
             node_b: Second node (provides transitive info).
         """
         p_ab = self._get_predictability(node_a, node_b.node_id)
-        b_preds: dict[str, float] = node_b.routing_table.get(
-            "predictabilities", {})
+        b_preds: dict[str, float] = node_b.routing_table.get("predictabilities", {})
 
         for dest_c, p_bc in b_preds.items():
             if dest_c == node_a.node_id:
@@ -212,8 +208,7 @@ class PRoPHETRouter(BaseRouter):
                 if not node_b.has_bundle(bundle.bundle_id) and node_b.buffer_has_space():
                     bundle_copy = copy.copy(bundle)
                     bundle_copy.hop_count += 1
-                    transfers.append(
-                        (node_a.node_id, node_b.node_id, bundle_copy))
+                    transfers.append((node_a.node_id, node_b.node_id, bundle_copy))
                 continue
             p_a = self._get_predictability(node_a, dest)
             p_b = self._get_predictability(node_b, dest)
@@ -221,8 +216,7 @@ class PRoPHETRouter(BaseRouter):
                 if not node_b.has_bundle(bundle.bundle_id) and node_b.buffer_has_space():
                     bundle_copy = copy.copy(bundle)
                     bundle_copy.hop_count += 1
-                    transfers.append(
-                        (node_a.node_id, node_b.node_id, bundle_copy))
+                    transfers.append((node_a.node_id, node_b.node_id, bundle_copy))
 
         # Forward bundles from B to A if A has higher predictability
         for bundle in node_b.get_bundles_for_transfer():
@@ -233,8 +227,7 @@ class PRoPHETRouter(BaseRouter):
                 if not node_a.has_bundle(bundle.bundle_id) and node_a.buffer_has_space():
                     bundle_copy = copy.copy(bundle)
                     bundle_copy.hop_count += 1
-                    transfers.append(
-                        (node_b.node_id, node_a.node_id, bundle_copy))
+                    transfers.append((node_b.node_id, node_a.node_id, bundle_copy))
                 continue
             p_a = self._get_predictability(node_a, dest)
             p_b = self._get_predictability(node_b, dest)
@@ -242,7 +235,6 @@ class PRoPHETRouter(BaseRouter):
                 if not node_a.has_bundle(bundle.bundle_id) and node_a.buffer_has_space():
                     bundle_copy = copy.copy(bundle)
                     bundle_copy.hop_count += 1
-                    transfers.append(
-                        (node_b.node_id, node_a.node_id, bundle_copy))
+                    transfers.append((node_b.node_id, node_a.node_id, bundle_copy))
 
         return transfers

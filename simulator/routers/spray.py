@@ -64,14 +64,10 @@ class SprayAndWaitRouter(BaseRouter):
         transfers: list[tuple[str, str, SimBundle]] = []
 
         # Process A -> B transfers
-        transfers.extend(
-            self._spray_bundles(node_a, node_b, current_time)
-        )
+        transfers.extend(self._spray_bundles(node_a, node_b, current_time))
 
         # Process B -> A transfers
-        transfers.extend(
-            self._spray_bundles(node_b, node_a, current_time)
-        )
+        transfers.extend(self._spray_bundles(node_b, node_a, current_time))
 
         return transfers
 
@@ -103,8 +99,7 @@ class SprayAndWaitRouter(BaseRouter):
                     bundle_copy = copy.copy(bundle)
                     bundle_copy.hop_count += 1
                     bundle_copy.spray_tokens = 1
-                    transfers.append(
-                        (sender.node_id, receiver.node_id, bundle_copy))
+                    transfers.append((sender.node_id, receiver.node_id, bundle_copy))
                 continue
 
             # Binary spray: only forward if we have >1 tokens
