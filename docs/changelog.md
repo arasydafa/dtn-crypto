@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **UI/UX overhaul**: replay bar (play/pause, scrub, speed) to step through a finished run on the graph; always-visible results strip with security outcomes (tampering caught, forgeries rejected, policy breaches); scenarios first in the sidebar with payload/presets collapsed; graph auto-fits the canvas; readable role rings on the dark theme; first-run empty state; clearer event-log filters. Frontend unit tests (vitest) in CI
 - **Web UI controls** for the CP-ABE backend and simulated attacks (with a compromised-node slider), an Attack Activity panel, and ATTACK_* / rejection events in the event log
 - **Contact-trace import** (`--contact-trace`, ONE/CSV/table formats, `--trace-format`, `--trace-time-scale`) with a synthetic sample trace
 - **Attack simulation** (`--attack blackhole|tamper|forge|insider`, API `attack`/`attacker_fraction`): compromised-node behaviours with ground-truth detection metrics (`metrics.attacks`), reported in batch tables

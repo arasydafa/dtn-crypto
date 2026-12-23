@@ -22,6 +22,10 @@ import TopNav from "./components/TopNav";
 import Sidebar from "./components/Sidebar";
 import NetworkGraph from "./components/NetworkGraph";
 import MetricsPanel from "./components/MetricsPanel";
+import ReplayBar from "./components/ReplayBar";
+import SummaryBar from "./components/SummaryBar";
+import EmptyState from "./components/EmptyState";
+import { useReplay } from "./hooks/useReplay";
 import InspectorPanel from "./components/InspectorPanel";
 import NodeInspectorModal from "./components/NodeInspectorModal";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -65,6 +69,8 @@ export default function App() {
    * Compute the highlighted path for the network graph based on the
    * currently selected bundle. Extracts node IDs from hop history.
    */
+  const replay = useReplay(sim.events, sim.runId);
+
   const highlightPath = useMemo(() => {
     if (!sim.selectedTarget || sim.selectedTarget.type !== "bundle") return undefined;
     const bundle = sim.bundleDetails[sim.selectedTarget.id];
@@ -208,7 +214,7 @@ export default function App() {
           <div className="relative min-h-0 flex-1 overflow-hidden">
             <NetworkGraph
               numNodes={sim.config.nodes}
-              events={sim.events}
+              events={replay.graphEvents}
               onNodeSelect={sim.selectNode}
               highlightPath={highlightPath}
               animationSpeed={sim.animationSpeed}
@@ -233,6 +239,11 @@ export default function App() {
                 );
               })}
             </div>
+            {sim.status === "idle" && sim.events.length === 0 && <EmptyState />}
+            <SummaryBar metrics={sim.metrics} />
+            {sim.status === "done" && sim.events.length > 0 && (
+              <ReplayBar replay={replay} total={sim.events.length} />
+            )}
             <InspectorPanel
               target={sim.selectedTarget?.type === "bundle" ? sim.selectedTarget : null}
               bundleDetails={sim.bundleDetails}
