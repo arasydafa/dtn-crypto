@@ -158,14 +158,10 @@ class MetricsCollector:
                     metrics.latencies.append(lat)
                 # Record hop count
                 hop = bundle.hop_count
-                metrics.hop_count_distribution[hop] = (
-                    metrics.hop_count_distribution.get(hop, 0) + 1
-                )
+                metrics.hop_count_distribution[hop] = metrics.hop_count_distribution.get(hop, 0) + 1
                 # Record transmission time
                 if bundle.transmission_time_ms > 0:
-                    metrics.transmission_times_ms.append(
-                        bundle.transmission_time_ms
-                    )
+                    metrics.transmission_times_ms.append(bundle.transmission_time_ms)
             if bundle.dropped:
                 metrics.dropped_bundles += 1
             if bundle.expired:
@@ -185,26 +181,23 @@ class MetricsCollector:
         if metrics.total_bundles > 0:
             metrics.delivery_ratio = metrics.delivered_bundles / metrics.total_bundles
             metrics.bundle_drop_rate = (
-                (metrics.dropped_bundles + metrics.expired_bundles) /
-                metrics.total_bundles
-            )
+                metrics.dropped_bundles + metrics.expired_bundles
+            ) / metrics.total_bundles
 
         # Compute averages
         if metrics.latencies:
-            metrics.avg_latency_seconds = sum(
-                metrics.latencies) / len(metrics.latencies)
+            metrics.avg_latency_seconds = sum(metrics.latencies) / len(metrics.latencies)
         if metrics.encrypt_times_ms:
-            metrics.avg_encrypt_overhead_ms = (
-                sum(metrics.encrypt_times_ms) / len(metrics.encrypt_times_ms)
+            metrics.avg_encrypt_overhead_ms = sum(metrics.encrypt_times_ms) / len(
+                metrics.encrypt_times_ms
             )
         if metrics.decrypt_times_ms:
-            metrics.avg_decrypt_overhead_ms = (
-                sum(metrics.decrypt_times_ms) / len(metrics.decrypt_times_ms)
+            metrics.avg_decrypt_overhead_ms = sum(metrics.decrypt_times_ms) / len(
+                metrics.decrypt_times_ms
             )
         if metrics.transmission_times_ms:
-            metrics.avg_transmission_time_ms = (
-                sum(metrics.transmission_times_ms) /
-                len(metrics.transmission_times_ms)
+            metrics.avg_transmission_time_ms = sum(metrics.transmission_times_ms) / len(
+                metrics.transmission_times_ms
             )
 
         return metrics
@@ -231,8 +224,7 @@ class MetricsCollector:
             metrics = self.compute_metrics()
 
         os.makedirs(output_path, exist_ok=True)
-        filepath = os.path.join(
-            output_path, f"results_{metrics.router_name}.json")
+        filepath = os.path.join(output_path, f"results_{metrics.router_name}.json")
 
         data: dict[str, Any] = {
             "router": metrics.router_name,
@@ -276,41 +268,44 @@ class MetricsCollector:
             metrics = self.compute_metrics()
 
         os.makedirs(output_path, exist_ok=True)
-        filepath = os.path.join(
-            output_path, f"results_{metrics.router_name}.csv")
+        filepath = os.path.join(output_path, f"results_{metrics.router_name}.csv")
 
         with open(filepath, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
-            writer.writerow([
-                "router",
-                "num_nodes",
-                "duration",
-                "total_bundles",
-                "delivered_bundles",
-                "dropped_bundles",
-                "expired_bundles",
-                "delivery_ratio",
-                "avg_latency_seconds",
-                "bundle_drop_rate",
-                "avg_encrypt_overhead_ms",
-                "avg_decrypt_overhead_ms",
-                "total_transfers",
-            ])
-            writer.writerow([
-                metrics.router_name,
-                metrics.num_nodes,
-                metrics.duration,
-                metrics.total_bundles,
-                metrics.delivered_bundles,
-                metrics.dropped_bundles,
-                metrics.expired_bundles,
-                round(metrics.delivery_ratio, 4),
-                round(metrics.avg_latency_seconds, 3),
-                round(metrics.bundle_drop_rate, 4),
-                round(metrics.avg_encrypt_overhead_ms, 3),
-                round(metrics.avg_decrypt_overhead_ms, 3),
-                metrics.total_transfers,
-            ])
+            writer.writerow(
+                [
+                    "router",
+                    "num_nodes",
+                    "duration",
+                    "total_bundles",
+                    "delivered_bundles",
+                    "dropped_bundles",
+                    "expired_bundles",
+                    "delivery_ratio",
+                    "avg_latency_seconds",
+                    "bundle_drop_rate",
+                    "avg_encrypt_overhead_ms",
+                    "avg_decrypt_overhead_ms",
+                    "total_transfers",
+                ]
+            )
+            writer.writerow(
+                [
+                    metrics.router_name,
+                    metrics.num_nodes,
+                    metrics.duration,
+                    metrics.total_bundles,
+                    metrics.delivered_bundles,
+                    metrics.dropped_bundles,
+                    metrics.expired_bundles,
+                    round(metrics.delivery_ratio, 4),
+                    round(metrics.avg_latency_seconds, 3),
+                    round(metrics.bundle_drop_rate, 4),
+                    round(metrics.avg_encrypt_overhead_ms, 3),
+                    round(metrics.avg_decrypt_overhead_ms, 3),
+                    metrics.total_transfers,
+                ]
+            )
 
         logger.info("Exported CSV results to %s", filepath)
         return filepath
@@ -334,33 +329,37 @@ def export_comparison_csv(
 
     with open(filepath, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow([
-            "router",
-            "total_bundles",
-            "delivered",
-            "dropped",
-            "expired",
-            "delivery_ratio",
-            "avg_latency_s",
-            "drop_rate",
-            "avg_encrypt_ms",
-            "avg_decrypt_ms",
-            "total_transfers",
-        ])
+        writer.writerow(
+            [
+                "router",
+                "total_bundles",
+                "delivered",
+                "dropped",
+                "expired",
+                "delivery_ratio",
+                "avg_latency_s",
+                "drop_rate",
+                "avg_encrypt_ms",
+                "avg_decrypt_ms",
+                "total_transfers",
+            ]
+        )
         for m in all_metrics:
-            writer.writerow([
-                m.router_name,
-                m.total_bundles,
-                m.delivered_bundles,
-                m.dropped_bundles,
-                m.expired_bundles,
-                round(m.delivery_ratio, 4),
-                round(m.avg_latency_seconds, 3),
-                round(m.bundle_drop_rate, 4),
-                round(m.avg_encrypt_overhead_ms, 3),
-                round(m.avg_decrypt_overhead_ms, 3),
-                m.total_transfers,
-            ])
+            writer.writerow(
+                [
+                    m.router_name,
+                    m.total_bundles,
+                    m.delivered_bundles,
+                    m.dropped_bundles,
+                    m.expired_bundles,
+                    round(m.delivery_ratio, 4),
+                    round(m.avg_latency_seconds, 3),
+                    round(m.bundle_drop_rate, 4),
+                    round(m.avg_encrypt_overhead_ms, 3),
+                    round(m.avg_decrypt_overhead_ms, 3),
+                    m.total_transfers,
+                ]
+            )
 
     logger.info("Exported comparison CSV to %s", filepath)
     return filepath

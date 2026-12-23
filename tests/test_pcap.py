@@ -102,21 +102,27 @@ class TestBpv7Encoding:
     def test_bundle_starts_with_indef_array(self) -> None:
         """BPv7 bundle starts with CBOR indefinite array (0x9F)."""
         result = encode_bpv7_bundle(
-            source="src", destination="dst", payload=b"test",
+            source="src",
+            destination="dst",
+            payload=b"test",
         )
         assert result[0] == 0x9F
 
     def test_bundle_ends_with_break(self) -> None:
         """BPv7 bundle ends with CBOR break code (0xFF)."""
         result = encode_bpv7_bundle(
-            source="src", destination="dst", payload=b"test",
+            source="src",
+            destination="dst",
+            payload=b"test",
         )
         assert result[-1] == 0xFF
 
     def test_bundle_contains_version_7(self) -> None:
         """The primary block contains version number 7."""
         result = encode_bpv7_bundle(
-            source="src", destination="dst", payload=b"data",
+            source="src",
+            destination="dst",
+            payload=b"data",
         )
         # Version 7 is encoded as CBOR uint 7 = byte 0x07
         # It appears right after the indef array start and primary block array header
@@ -125,7 +131,9 @@ class TestBpv7Encoding:
     def test_bundle_with_id_annotation(self) -> None:
         """Bundle ID is annotated in the payload."""
         result = encode_bpv7_bundle(
-            source="src", destination="dst", payload=b"data",
+            source="src",
+            destination="dst",
+            payload=b"data",
             bundle_id="test-123",
         )
         assert b"[test-123]" in result
@@ -276,7 +284,7 @@ class TestPcapBundleLogger:
             for i in range(5):
                 logger.log_bundle_transfer(
                     from_node=f"node-{i}",
-                    to_node=f"node-{i+1}",
+                    to_node=f"node-{i + 1}",
                     bundle_payload=f"msg-{i}".encode(),
                     sim_time=float(i * 10),
                 )

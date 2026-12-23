@@ -155,8 +155,7 @@ def get_scenario_config(
 
     if scenario not in scenarios:
         raise ValueError(
-            f"Unknown scenario: '{scenario}'. "
-            f"Available: {', '.join(scenarios.keys())}, custom"
+            f"Unknown scenario: '{scenario}'. Available: {', '.join(scenarios.keys())}, custom"
         )
 
     config = scenarios[scenario]
@@ -207,8 +206,7 @@ def generate_contact_schedule(
             # Generate contacts for this pair
             t = rng.expovariate(1.0 / contact_interval_mean)
             while t < duration:
-                contact_dur = rng.uniform(
-                    min_contact_duration, max_contact_duration)
+                contact_dur = rng.uniform(min_contact_duration, max_contact_duration)
                 contacts.append(
                     ContactEvent(
                         time=t,
@@ -302,22 +300,16 @@ def get_all_scenario_info() -> list[dict[str, str]]:
         {
             "key": "deepspace",
             "name": "Deep Space Communication",
-            "description": (
-                "High delay (minutes), rare contacts, critical data integrity"
-            ),
+            "description": ("High delay (minutes), rare contacts, critical data integrity"),
         },
         {
             "key": "disaster",
             "name": "Disaster Recovery Network",
-            "description": (
-                "Node failures, intermittent links, priority message routing"
-            ),
+            "description": ("Node failures, intermittent links, priority message routing"),
         },
         {
             "key": "military",
             "name": "Military Tactical Mesh",
-            "description": (
-                "CP-ABE policy enforcement, attribute-based access, secure multi-hop"
-            ),
+            "description": ("CP-ABE policy enforcement, attribute-based access, secure multi-hop"),
         },
     ]

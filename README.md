@@ -4,6 +4,17 @@
 
 dtn-crypto provides layered cryptographic protection for DTN bundle payloads, combining RSA-AES hybrid encryption for confidentiality with Ciphertext-Policy Attribute-Based Encryption (CP-ABE) for fine-grained access control. It includes a discrete-event network simulator with three routing algorithms, SHA-256 end-to-end bundle integrity verification, simulated transmission timing, custom payload support, and a responsive React + TypeScript web dashboard with Wireshark-compatible PCAP bundle protocol capture.
 
+> **⚠️ Simulation-only — not a secure CP-ABE implementation.**
+> The CP-ABE layer is a *functional stand-in* that reproduces the interface and
+> access-control *behaviour* of CP-ABE for simulation and teaching. It is **not**
+> pairing-based ABE and provides **no cryptographic enforcement of policies**:
+> the policy key is derived from public parameters, and the user key's attribute
+> list is checked by ordinary code. Anyone holding the public parameters and a
+> ciphertext can decrypt it, and a user can edit their own attribute list.
+> Do not use it to protect real data. For real deployments, replace
+> `CPABEService` with a pairing-based scheme (e.g. Bethencourt-Sahai-Waters
+> via charm-crypto). The RSA-OAEP + AES-256-GCM layer is standard cryptography.
+
 ---
 
 ## Table of Contents
@@ -28,7 +39,7 @@ dtn-crypto provides layered cryptographic protection for DTN bundle payloads, co
 
 ### Cryptography
 - **Hybrid RSA-AES encryption** -- RSA-OAEP key wrapping + AES-256-GCM bulk encryption
-- **CP-ABE policy-based access control** -- Boolean attribute policies (AND/OR/nested)
+- **CP-ABE policy-based access control** -- Boolean attribute policies (AND/OR/nested); simulation-only stand-in, see the note above
 - **DTN bundle wrapping** -- Two-layer encryption in a serializable bundle format
 - **Full key lifecycle** -- Generation, serialization (PEM), and deserialization
 - **SHA-256 bundle integrity** -- Plaintext hash computed before encryption, verified after decryption
@@ -38,7 +49,7 @@ dtn-crypto provides layered cryptographic protection for DTN bundle payloads, co
 ### Simulator
 - **3 routing algorithms** -- Epidemic, PRoPHET (probabilistic with predictability aging + transitivity), Spray-and-Wait (binary mode)
 - **Discrete-event simulation** -- heapq priority queue for chronological event processing
-- **Crypto integration** -- Real hybrid RSA-AES + CP-ABE encryption on every bundle
+- **Crypto integration** -- Real RSA-AES hybrid encryption plus the simulated CP-ABE layer on every bundle
 - **3 preset scenarios** -- Deep space, disaster relief, military operations
 - **Metrics collection** -- JSON + CSV export, comparison tables across routers
 - **Custom configurations** -- JSON config files for arbitrary scenarios
@@ -207,8 +218,10 @@ user_key = cpabe.keygen(master_key, public_params, ["role:receiver"])
 builder = BundleBuilder(cpabe, public_params)
 bundle = builder.create_secure_bundle(
     payload=b"Hello from deep space!",
-    source="mars-rover", destination="earth-station",
-    dest_public_key=pub_key, policy=Policy("role:receiver"),
+    source="mars-rover",
+    destination="earth-station",
+    dest_public_key=pub_key,
+    policy=Policy("role:receiver"),
 )
 
 # Decrypt at destination
@@ -281,8 +294,10 @@ from dtn_crypto import BundleBuilder, BundleIntegrityError
 
 bundle = builder.create_secure_bundle(
     payload=b"critical telemetry data",
-    source="sensor-1", destination="ground-station",
-    dest_public_key=pub_key, policy=Policy("role:operator"),
+    source="sensor-1",
+    destination="ground-station",
+    dest_public_key=pub_key,
+    policy=Policy("role:operator"),
 )
 
 # Hash is stored in metadata
@@ -579,7 +594,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines on:
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+Copyright (c) 2024-2026 Arasy Dafa Sulistya Kurniawan. **All rights reserved.** This is proprietary software originating from academic (D4) research; no permission is granted to use, copy, modify or distribute it without the copyright holder's written consent. See [LICENSE](LICENSE) for details.
 
 ---
 
@@ -593,7 +608,7 @@ If you use dtn-crypto in academic research, please cite:
   author    = {Arasy Dafa Sulistya Kurniawan},
   year      = {2026},
   url       = {https://github.com/arasydafa/dtn-crypto},
-  license   = {MIT},
+  note      = {All rights reserved},
   keywords  = {DTN, cryptography, RSA, AES, CP-ABE, delay-tolerant networks, bundle protocol},
   abstract  = {A Python library providing layered cryptographic protection for
                DTN bundle payloads using hybrid RSA-AES encryption for

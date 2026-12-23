@@ -26,6 +26,8 @@ from api.simulator import run_simulation_async, stream_simulation
 
 logger = logging.getLogger(__name__)
 
+API_VERSION = "0.2.0"
+
 api_router = APIRouter()
 
 
@@ -39,12 +41,7 @@ async def simulate(config: SimulationConfig) -> SimulationResult:
     Returns:
         SimulationResult containing metrics and the full event log.
     """
-    try:
-        result = await run_simulation_async(config)
-        return result
-    except Exception:
-        logger.exception("Simulation failed")
-        raise
+    return await run_simulation_async(config)
 
 
 @api_router.get("/scenarios", response_model=list[ScenarioInfo])
@@ -64,7 +61,7 @@ async def health() -> HealthResponse:
     Returns:
         Service status and version.
     """
-    return HealthResponse(status="ok", version="0.1.0")
+    return HealthResponse(status="ok", version=API_VERSION)
 
 
 @api_router.websocket("/ws/live")
@@ -103,16 +100,14 @@ async def websocket_live(websocket: WebSocket) -> None:
         result = await sim_task
 
         # Send final metrics summary
-        await websocket.send_json({
-            "type": "FINAL_RESULT",
-            "metrics": result.metrics.model_dump(),
-            "bundle_details": {
-                k: v.model_dump() for k, v in result.bundle_details.items()
-            },
-            "node_details": {
-                k: v.model_dump() for k, v in result.node_details.items()
-            },
-        })
+        await websocket.send_json(
+            {
+                "type": "FINAL_RESULT",
+                "metrics": result.metrics.model_dump(),
+                "bundle_details": {k: v.model_dump() for k, v in result.bundle_details.items()},
+                "node_details": {k: v.model_dump() for k, v in result.node_details.items()},
+            }
+        )
 
     except WebSocketDisconnect:
         logger.info("WebSocket client disconnected")

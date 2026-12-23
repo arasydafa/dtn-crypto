@@ -9,10 +9,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dtn-crypto"
-version = "0.1.0"
+version = "0.2.0"
 description = "Hybrid RSA-AES + CP-ABE encryption library for Delay-Tolerant Networks"
 readme = "README.md"
-license = {text = "MIT"}
+license = {file = "LICENSE"}
 requires-python = ">=3.11"
 authors = [
     {name = "DTN Crypto Contributors"},
@@ -22,7 +22,7 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
+    "License :: Other/Proprietary License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",

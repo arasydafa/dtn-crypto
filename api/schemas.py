@@ -23,8 +23,7 @@ class SimulationConfig(BaseModel):
         enable_pcap: Whether to generate a PCAP capture file.
     """
 
-    router: str = Field(default="epidemic",
-                        pattern="^(epidemic|prophet|spray)$")
+    router: str = Field(default="epidemic", pattern="^(epidemic|prophet|spray)$")
     nodes: int = Field(default=10, ge=3, le=50)
     duration: int = Field(default=3600, ge=60, le=7200)
     scenario: str = Field(
@@ -35,7 +34,8 @@ class SimulationConfig(BaseModel):
     message_rate: float = Field(default=1.0, ge=0.1, le=10.0)
     enable_pcap: bool = Field(default=False)
     payload_text: str | None = Field(
-        default=None, max_length=1_048_576,
+        default=None,
+        max_length=1_048_576,
         description="Optional custom payload text (max 1MB).",
     )
 
@@ -182,4 +182,4 @@ class HealthResponse(BaseModel):
     """
 
     status: str = "ok"
-    version: str = "0.1.0"
+    version: str = "0.2.0"

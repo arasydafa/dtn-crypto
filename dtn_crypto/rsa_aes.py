@@ -37,6 +37,7 @@ class HybridCiphertext:
         ciphertext: The AES-GCM encrypted payload (includes auth tag).
         aad: Optional additional authenticated data that was included.
     """
+
     encrypted_key: bytes
     nonce: bytes
     ciphertext: bytes
@@ -160,7 +161,6 @@ def hybrid_decrypt(
 
     # Decrypt payload with AES-GCM
     aesgcm = AESGCM(aes_key)
-    plaintext = aesgcm.decrypt(
-        hybrid_ct.nonce, hybrid_ct.ciphertext, hybrid_ct.aad)
+    plaintext = aesgcm.decrypt(hybrid_ct.nonce, hybrid_ct.ciphertext, hybrid_ct.aad)
 
     return plaintext

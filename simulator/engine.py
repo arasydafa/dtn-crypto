@@ -59,9 +59,7 @@ def create_router(router_name: str) -> BaseRouter:
         "spray": SprayAndWaitRouter,
     }
     if router_name not in routers:
-        raise ValueError(
-            f"Unknown router: '{router_name}'. Available: {', '.join(routers.keys())}"
-        )
+        raise ValueError(f"Unknown router: '{router_name}'. Available: {', '.join(routers.keys())}")
     return routers[router_name]()
 
 
@@ -131,9 +129,7 @@ class SimulationEngine:
         if config is not None:
             self._config = config
         else:
-            self._config = get_scenario_config(
-                scenario, num_nodes, duration, seed, message_rate
-            )
+            self._config = get_scenario_config(scenario, num_nodes, duration, seed, message_rate)
 
         self._params = self._config["params"]
         self.num_nodes: int = self._params["num_nodes"]
@@ -174,8 +170,7 @@ class SimulationEngine:
         Args:
             message: The message to log.
         """
-        sim_pct = (self.current_time / self.duration *
-                   100) if self.duration > 0 else 0
+        sim_pct = (self.current_time / self.duration * 100) if self.duration > 0 else 0
         print(
             f"[t={self.current_time:>8.1f}s / {self.duration}s ({sim_pct:5.1f}%)] {message}",
             flush=True,
@@ -187,16 +182,13 @@ class SimulationEngine:
         if not scenario_attrs:
             scenario_attrs = {"default": ["role:node", "role:receiver"]}
 
-        attr_assignments = assign_node_attributes(
-            self.num_nodes, scenario_attrs, self.seed
-        )
+        attr_assignments = assign_node_attributes(self.num_nodes, scenario_attrs, self.seed)
 
         self._crypto = CryptoLayer(attribute_assignments=attr_assignments)
 
         for i in range(self.num_nodes):
             node_id = f"node-{i}"
-            attrs = attr_assignments.get(
-                node_id, ["role:node", "role:receiver"])
+            attrs = attr_assignments.get(node_id, ["role:node", "role:receiver"])
             node = Node(
                 node_id=node_id,
                 attributes=attrs,
@@ -212,9 +204,7 @@ class SimulationEngine:
         """Initialize PCAP logger if enabled."""
         if self._enable_pcap:
             os.makedirs(self.output_path, exist_ok=True)
-            pcap_path = os.path.join(
-                self.output_path, f"bundles_{self.router.name}.pcap"
-            )
+            pcap_path = os.path.join(self.output_path, f"bundles_{self.router.name}.pcap")
             self._pcap = PcapBundleLogger(
                 pcap_path=pcap_path,
                 live_udp=self._live_udp,
@@ -229,8 +219,7 @@ class SimulationEngine:
             contact_probability=self._params.get("contact_probability", 0.15),
             min_contact_duration=self._params.get("min_contact_duration", 20),
             max_contact_duration=self._params.get("max_contact_duration", 120),
-            contact_interval_mean=self._params.get(
-                "contact_interval_mean", 200),
+            contact_interval_mean=self._params.get("contact_interval_mean", 200),
             seed=self.seed,
         )
 
@@ -309,8 +298,10 @@ class SimulationEngine:
             "event_data": {"duration": event.data.get("duration", 0)},
         }
         self._metrics.log_event(
-            "CONTACT_START", self.current_time,
-            node_from=node_a_id, node_to=node_b_id,
+            "CONTACT_START",
+            self.current_time,
+            node_from=node_a_id,
+            node_to=node_b_id,
             event_data={"duration": event.data.get("duration", 0)},
         )
         self._emit_event(evt)
@@ -329,20 +320,21 @@ class SimulationEngine:
                 # Compute simulated transmission time
                 bandwidth_bps = self._params.get("link_bandwidth_bps", 100_000)
                 if bandwidth_bps > 0 and bundle.payload_size_bytes > 0:
-                    tx_ms = (bundle.payload_size_bytes *
-                             8 / bandwidth_bps) * 1000
+                    tx_ms = (bundle.payload_size_bytes * 8 / bandwidth_bps) * 1000
                 else:
                     tx_ms = 0.0
                 bundle.transmission_time_ms += tx_ms
 
                 # Track hop history (detach list to avoid shallow-copy mutation)
                 bundle.hop_history = list(bundle.hop_history)
-                bundle.hop_history.append({
-                    "from_node": from_id,
-                    "to_node": to_id,
-                    "time": round(self.current_time, 3),
-                    "transmission_time_ms": round(tx_ms, 3),
-                })
+                bundle.hop_history.append(
+                    {
+                        "from_node": from_id,
+                        "to_node": to_id,
+                        "time": round(self.current_time, 3),
+                        "transmission_time_ms": round(tx_ms, 3),
+                    }
+                )
 
                 transfer_evt = {
                     "type": "BUNDLE_TRANSFER",
@@ -353,8 +345,10 @@ class SimulationEngine:
                     "event_data": {"transmission_time_ms": round(tx_ms, 3)},
                 }
                 self._metrics.log_event(
-                    "BUNDLE_TRANSFER", self.current_time,
-                    node_from=from_id, node_to=to_id,
+                    "BUNDLE_TRANSFER",
+                    self.current_time,
+                    node_from=from_id,
+                    node_to=to_id,
                     bundle_id=bundle.bundle_id,
                     event_data={"transmission_time_ms": round(tx_ms, 3)},
                 )
@@ -393,8 +387,10 @@ class SimulationEngine:
             "event_data": {},
         }
         self._metrics.log_event(
-            "CONTACT_END", self.current_time,
-            node_from=node_a_id, node_to=node_b_id,
+            "CONTACT_END",
+            self.current_time,
+            node_from=node_a_id,
+            node_to=node_b_id,
         )
         self._emit_event(evt)
 
@@ -408,8 +404,7 @@ class SimulationEngine:
         if source_node is None or dest_node is None:
             return
 
-        default_policy = self._config.get(
-            "default_policy", "role:receiver OR role:node")
+        default_policy = self._config.get("default_policy", "role:receiver OR role:node")
 
         if self._custom_payload is not None:
             payload = self._custom_payload
@@ -435,16 +430,18 @@ class SimulationEngine:
         # Compute payload size for transmission time calculation
         if bundle.encrypted_payload is not None:
             import json as _json
-            bundle.payload_size_bytes = len(
-                _json.dumps(bundle.encrypted_payload))
+
+            bundle.payload_size_bytes = len(_json.dumps(bundle.encrypted_payload))
         else:
             bundle.payload_size_bytes = len(bundle.payload)
 
         if not source_node.add_bundle(bundle):
             bundle.dropped = True
             self._metrics.log_event(
-                "BUNDLE_DROPPED", self.current_time,
-                node_from=source_id, bundle_id=bundle.bundle_id,
+                "BUNDLE_DROPPED",
+                self.current_time,
+                node_from=source_id,
+                bundle_id=bundle.bundle_id,
                 event_data={"reason": "buffer_full"},
             )
 
@@ -452,11 +449,13 @@ class SimulationEngine:
         self._metrics.register_bundle(bundle)
 
         # Build content previews for inspector
-        plaintext_preview = bundle.payload.decode(
-            "utf-8", errors="replace")[:120] if bundle.payload else ""
+        plaintext_preview = (
+            bundle.payload.decode("utf-8", errors="replace")[:120] if bundle.payload else ""
+        )
         encrypted_preview = None
         if bundle.encrypted_payload is not None:
             import json as _ejson
+
             encrypted_preview = _ejson.dumps(bundle.encrypted_payload)[:80]
 
         create_evt = {
@@ -475,8 +474,10 @@ class SimulationEngine:
             },
         }
         self._metrics.log_event(
-            "BUNDLE_CREATE", self.current_time,
-            node_from=source_id, node_to=dest_id,
+            "BUNDLE_CREATE",
+            self.current_time,
+            node_from=source_id,
+            node_to=dest_id,
             bundle_id=bundle.bundle_id,
         )
         self._emit_event(create_evt)
@@ -515,21 +516,31 @@ class SimulationEngine:
                 if bundle.integrity_verified is False:
                     reason = "integrity_fail"
                     event_type = "INTEGRITY_FAIL"
+                    # The metrics collector counts failures on the registered
+                    # master bundle, not on this per-node copy.
+                    master_bundle = self._all_bundles.get(bundle.bundle_id)
+                    if master_bundle is not None:
+                        master_bundle.integrity_verified = False
                 else:
                     reason = "policy_mismatch"
                     event_type = "DECRYPT_FAIL"
                 self._metrics.log_event(
-                    event_type, self.current_time,
-                    node_to=dest_node.node_id, bundle_id=bundle.bundle_id,
+                    event_type,
+                    self.current_time,
+                    node_to=dest_node.node_id,
+                    bundle_id=bundle.bundle_id,
                     event_data={"reason": reason},
                 )
-                self._emit_event({
-                    "type": event_type,
-                    "time": round(self.current_time, 3),
-                    "node_from": "", "node_to": dest_node.node_id,
-                    "bundle_id": bundle.bundle_id,
-                    "event_data": {"reason": reason},
-                })
+                self._emit_event(
+                    {
+                        "type": event_type,
+                        "time": round(self.current_time, 3),
+                        "node_from": "",
+                        "node_to": dest_node.node_id,
+                        "bundle_id": bundle.bundle_id,
+                        "event_data": {"reason": reason},
+                    }
+                )
                 return
 
         bundle.delivered = True
@@ -557,15 +568,19 @@ class SimulationEngine:
                 "latency": latency,
                 "hops": bundle.hop_count,
                 "encrypt_time_ms": round(bundle.encrypt_time_ms, 3),
-                "decrypt_time_ms": round(bundle.decrypt_time_ms, 3) if bundle.decrypt_time_ms is not None else 0,
+                "decrypt_time_ms": round(bundle.decrypt_time_ms, 3)
+                if bundle.decrypt_time_ms is not None
+                else 0,
                 "transmission_time_ms": round(bundle.transmission_time_ms, 3),
                 "integrity_verified": bundle.integrity_verified,
                 "payload_hash": bundle.payload_hash,
             },
         }
         self._metrics.log_event(
-            "BUNDLE_DELIVER", self.current_time,
-            node_to=dest_node.node_id, bundle_id=bundle.bundle_id,
+            "BUNDLE_DELIVER",
+            self.current_time,
+            node_to=dest_node.node_id,
+            bundle_id=bundle.bundle_id,
             event_data={"latency": latency, "hops": bundle.hop_count},
         )
         self._emit_event(deliver_evt)
@@ -595,12 +610,12 @@ class SimulationEngine:
         expire_evt = {
             "type": "BUNDLE_EXPIRE",
             "time": round(self.current_time, 3),
-            "node_from": "", "node_to": "",
+            "node_from": "",
+            "node_to": "",
             "bundle_id": bundle_id,
             "event_data": {},
         }
-        self._metrics.log_event(
-            "BUNDLE_EXPIRE", self.current_time, bundle_id=bundle_id)
+        self._metrics.log_event("BUNDLE_EXPIRE", self.current_time, bundle_id=bundle_id)
         self._emit_event(expire_evt)
 
     def run(self) -> SimulationMetrics:
@@ -611,12 +626,11 @@ class SimulationEngine:
         """
         wall_start = wallclock.perf_counter()
 
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"DTN Crypto Simulator -- {self.router.name.upper()} Router")
-        print(
-            f"Nodes: {self.num_nodes} | Duration: {self.duration}s | Seed: {self.seed}")
+        print(f"Nodes: {self.num_nodes} | Duration: {self.duration}s | Seed: {self.seed}")
         print(f"Scenario: {self._config.get('name', 'custom')}")
-        print(f"{'='*60}\n")
+        print(f"{'=' * 60}\n")
 
         # Initialize
         self._init_nodes()
@@ -640,8 +654,7 @@ class SimulationEngine:
             self.current_time = event.time
             processed += 1
 
-            pct = int(self.current_time / self.duration *
-                      10) if self.duration > 0 else 10
+            pct = int(self.current_time / self.duration * 10) if self.duration > 0 else 10
             if pct > last_progress:
                 last_progress = pct
                 self._log_progress(
@@ -668,17 +681,16 @@ class SimulationEngine:
         if self._pcap is not None:
             self._pcap.close()
             self._log_progress(
-                f"PCAP capture saved: {self._pcap.packet_count} packets -> "
-                f"{self._pcap.pcap_path}"
+                f"PCAP capture saved: {self._pcap.packet_count} packets -> {self._pcap.pcap_path}"
             )
 
         # Compute and export metrics
         metrics = self._metrics.compute_metrics()
         wall_elapsed = wallclock.perf_counter() - wall_start
 
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"Simulation Complete -- {self.router.name.upper()}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         print(f"  Wall-clock time:    {wall_elapsed:.2f}s")
         print(f"  Events processed:   {processed}")
         print(f"  Bundles created:    {metrics.total_bundles}")
@@ -688,33 +700,33 @@ class SimulationEngine:
         print(f"  Bundle drop rate:   {metrics.bundle_drop_rate:.2%}")
         print(f"  Avg encrypt time:   {metrics.avg_encrypt_overhead_ms:.2f}ms")
         print(f"  Avg decrypt time:   {metrics.avg_decrypt_overhead_ms:.2f}ms")
-        print(
-            f"  Avg transmit time:  {metrics.avg_transmission_time_ms:.2f}ms")
+        print(f"  Avg transmit time:  {metrics.avg_transmission_time_ms:.2f}ms")
         print(f"  Integrity failures: {metrics.integrity_failures}")
         print(f"  Total transfers:    {metrics.total_transfers}")
         if metrics.hop_count_distribution:
-            print(
-                f"  Hop distribution:   {dict(sorted(metrics.hop_count_distribution.items()))}"
-            )
-        print(f"{'='*60}\n")
+            print(f"  Hop distribution:   {dict(sorted(metrics.hop_count_distribution.items()))}")
+        print(f"{'=' * 60}\n")
 
         # Export results
         self._metrics.export_json(self.output_path, metrics)
         self._metrics.export_csv(self.output_path, metrics)
 
         # Emit completion event
-        self._emit_event({
-            "type": "SIMULATION_COMPLETE",
-            "time": round(self.current_time, 3),
-            "node_from": "", "node_to": "",
-            "bundle_id": "",
-            "event_data": {
-                "total_bundles": metrics.total_bundles,
-                "delivered": metrics.delivered_bundles,
-                "delivery_ratio": round(metrics.delivery_ratio, 4),
-                "avg_latency": round(metrics.avg_latency_seconds, 3),
-            },
-        })
+        self._emit_event(
+            {
+                "type": "SIMULATION_COMPLETE",
+                "time": round(self.current_time, 3),
+                "node_from": "",
+                "node_to": "",
+                "bundle_id": "",
+                "event_data": {
+                    "total_bundles": metrics.total_bundles,
+                    "delivered": metrics.delivered_bundles,
+                    "delivery_ratio": round(metrics.delivery_ratio, 4),
+                    "avg_latency": round(metrics.avg_latency_seconds, 3),
+                },
+            }
+        )
 
         return metrics
 
@@ -733,10 +745,12 @@ class SimulationEngine:
             Dict mapping bundle_id to detail dict.
         """
         import json as _bjson
+
         details: dict[str, dict[str, Any]] = {}
         for bid, b in self._all_bundles.items():
-            plaintext_preview = b.payload.decode(
-                "utf-8", errors="replace")[:120] if b.payload else ""
+            plaintext_preview = (
+                b.payload.decode("utf-8", errors="replace")[:120] if b.payload else ""
+            )
             encrypted_preview = None
             if b.encrypted_payload is not None:
                 encrypted_preview = _bjson.dumps(b.encrypted_payload)[:80]
@@ -752,7 +766,9 @@ class SimulationEngine:
                 "hop_count": b.hop_count,
                 "hop_history": b.hop_history,
                 "encrypt_time_ms": round(b.encrypt_time_ms, 3),
-                "decrypt_time_ms": round(b.decrypt_time_ms, 3) if b.decrypt_time_ms is not None else None,
+                "decrypt_time_ms": round(b.decrypt_time_ms, 3)
+                if b.decrypt_time_ms is not None
+                else None,
                 "transmission_time_ms": round(b.transmission_time_ms, 3),
                 "payload_size_bytes": b.payload_size_bytes,
                 "payload_hash": b.payload_hash,
@@ -770,6 +786,7 @@ class SimulationEngine:
             Dict mapping node_id to detail dict.
         """
         from dtn_crypto.utils import serialize_public_key
+
         details: dict[str, dict[str, Any]] = {}
         for nid, node in self.nodes.items():
             pem_preview = ""

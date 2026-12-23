@@ -103,6 +103,16 @@ export interface AppLogEntry {
   detail?: string;
 }
 
+/** Read saved presets from localStorage, tolerating corrupt or missing data. */
+function readPresets(): { name: string; config: SimulationConfig; savedAt: number }[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("dtn_presets") || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Safely close a WebSocket connection, ignoring errors if already closed.
  * @param ws - WebSocket instance to close, or null.
@@ -261,7 +271,7 @@ export function useSimulation() {
    * @param name - User-friendly name for the preset.
    */
   const savePreset = useCallback((name: string) => {
-    const presets = JSON.parse(localStorage.getItem("dtn_presets") || "[]");
+    const presets = readPresets();
     presets.push({ name, config, savedAt: Date.now() });
     localStorage.setItem("dtn_presets", JSON.stringify(presets));
     addAppLog("success", `Preset "${name}" saved`);
@@ -281,7 +291,7 @@ export function useSimulation() {
    * @returns Array of preset objects sorted by save time (newest first).
    */
   const getPresets = useCallback(() => {
-    return JSON.parse(localStorage.getItem("dtn_presets") || "[]");
+    return readPresets();
   }, []);
 
   /**
@@ -391,6 +401,10 @@ export function useSimulation() {
     try {
       const ws = new WebSocket(getWsUrl());
       wsRef.current = ws;
+      // `settled`: the run finished (result or error) — later close events are expected.
+      // `receivedData`: at least one message arrived, so a REST re-run would duplicate events.
+      let settled = false;
+      let receivedData = false;
 
       ws.onopen = () => {
         addAppLog("success", "WebSocket connected", "Sending simulation config...");
@@ -399,9 +413,18 @@ export function useSimulation() {
       };
 
       ws.onmessage = (msg) => {
-        const data = JSON.parse(msg.data);
+        if (wsRef.current !== ws) return; // stale socket (Reset / new run)
+        receivedData = true;
+        let data;
+        try {
+          data = JSON.parse(msg.data);
+        } catch {
+          addAppLog("warn", "Ignored malformed WebSocket message");
+          return;
+        }
 
         if (data.type === "FINAL_RESULT") {
+          settled = true;
           flushPendingEvents();
           addAppLog("success", "Simulation complete",
             `${data.metrics.delivered_bundles}/${data.metrics.total_bundles} delivered (${(data.metrics.delivery_ratio * 100).toFixed(1)}%)`
@@ -414,8 +437,8 @@ export function useSimulation() {
           setStatusText(
             `Complete! ${data.metrics.delivered_bundles}/${data.metrics.total_bundles} delivered (${(data.metrics.delivery_ratio * 100).toFixed(1)}%)`,
           );
-          safeClose(ws);
           wsRef.current = null;
+          safeClose(ws);
           return;
         }
 
@@ -426,12 +449,13 @@ export function useSimulation() {
         }
 
         if (data.error) {
+          settled = true;
           flushPendingEvents();
           addAppLog("error", "Simulation error", data.error);
           setStatus("error");
           setStatusText("Error: " + data.error);
-          safeClose(ws);
           wsRef.current = null;
+          safeClose(ws);
           return;
         }
 
@@ -449,14 +473,32 @@ export function useSimulation() {
       };
 
       ws.onerror = () => {
-        addAppLog("error", "WebSocket connection failed");
-        ws.close();
+        // Ignore errors from sockets we closed ourselves (Reset / new run / done).
+        if (wsRef.current !== ws || settled) return;
         wsRef.current = null;
+        safeClose(ws);
+        if (receivedData) {
+          // Mid-stream failure: do not re-run over REST (it would append duplicate events).
+          settled = true;
+          flushPendingEvents();
+          addAppLog("error", "WebSocket connection lost during simulation");
+          setStatus("error");
+          setStatusText("Error: connection lost during simulation");
+          return;
+        }
+        addAppLog("error", "WebSocket connection failed");
         fallbackRest();
       };
 
       ws.onclose = () => {
-        addAppLog("warn", "WebSocket closed unexpectedly");
+        // Expected after completion, error, Reset, or a new run.
+        if (wsRef.current !== ws || settled) return;
+        settled = true;
+        wsRef.current = null;
+        flushPendingEvents();
+        addAppLog("error", "WebSocket closed before the simulation finished");
+        setStatus("error");
+        setStatusText("Error: connection closed before the simulation finished");
       };
     } catch (e) {
       addAppLog("error", "Failed to create WebSocket", e instanceof Error ? e.message : String(e));

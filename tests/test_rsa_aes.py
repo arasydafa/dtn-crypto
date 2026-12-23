@@ -109,9 +109,7 @@ class TestKeySerialization:
 class TestHybridEncryption:
     """Tests for hybrid RSA-AES encrypt/decrypt."""
 
-    def test_roundtrip_basic(
-        self, rsa_keypair: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]
-    ) -> None:
+    def test_roundtrip_basic(self, rsa_keypair: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]) -> None:
         """Basic encrypt-then-decrypt returns original plaintext."""
         priv, pub = rsa_keypair
         plaintext = b"Hello, DTN World!"
@@ -180,9 +178,7 @@ class TestHybridEncryption:
 class TestHybridCiphertextSerialization:
     """Tests for HybridCiphertext serialization."""
 
-    def test_dict_roundtrip(
-        self, rsa_keypair: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]
-    ) -> None:
+    def test_dict_roundtrip(self, rsa_keypair: tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]) -> None:
         """HybridCiphertext survives dict serialization roundtrip."""
         priv, pub = rsa_keypair
         plaintext = b"Serialization test"

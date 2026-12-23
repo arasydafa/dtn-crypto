@@ -75,8 +75,7 @@ def _run_sync(
         Tuple of (SimulationMetrics, event_log, bundle_details, node_details).
     """
     router = create_router(config.router)
-    custom_payload = config.payload_text.encode(
-        "utf-8") if config.payload_text else None
+    custom_payload = config.payload_text.encode("utf-8") if config.payload_text else None
     engine = SimulationEngine(
         router=router,
         num_nodes=config.nodes,
@@ -107,7 +106,10 @@ async def run_simulation_async(config: SimulationConfig) -> SimulationResult:
     """
     loop = asyncio.get_running_loop()
     metrics, event_log, raw_bundles, raw_nodes = await loop.run_in_executor(
-        None, _run_sync, config, None,
+        None,
+        _run_sync,
+        config,
+        None,
     )
 
     events = [SimulationEvent(**evt) for evt in event_log]
@@ -150,12 +152,15 @@ async def stream_simulation(
         """Thread-safe callback that pushes events to the asyncio queue."""
         loop.call_soon_threadsafe(queue.put_nowait, event_dict)
 
-    metrics, event_log, raw_bundles, raw_nodes = await loop.run_in_executor(
-        None, _run_sync, config, _event_callback
-    )
-
-    # Signal completion
-    loop.call_soon_threadsafe(queue.put_nowait, None)
+    try:
+        metrics, event_log, raw_bundles, raw_nodes = await loop.run_in_executor(
+            None, _run_sync, config, _event_callback
+        )
+    finally:
+        # Always signal completion, even when the simulation raised, so the
+        # WebSocket handler draining the queue never blocks forever. The
+        # exception itself still propagates to whoever awaits this task.
+        loop.call_soon_threadsafe(queue.put_nowait, None)
 
     events = [SimulationEvent(**evt) for evt in event_log]
     metrics_resp = _metrics_to_response(metrics)

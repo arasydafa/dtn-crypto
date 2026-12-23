@@ -383,27 +383,25 @@ class TestSecureBundleSerialization:
 class TestSHA256Integrity:
     """Tests for SHA-256 payload integrity validation (R1)."""
 
-    def test_payload_hash_set_on_creation(
-        self, cpabe_system: tuple, node_keys: tuple
-    ) -> None:
+    def test_payload_hash_set_on_creation(self, cpabe_system: tuple, node_keys: tuple) -> None:
         """Verify that payload_hash is set after create_secure_bundle."""
         service, _mk, pp = cpabe_system
         _priv_key, pub_key = node_keys
         builder = BundleBuilder(service, pp)
         bundle = builder.create_secure_bundle(
             payload=b"integrity test data",
-            source="src", destination="dst",
+            source="src",
+            destination="dst",
             dest_public_key=pub_key,
             policy=Policy("role:receiver"),
         )
         assert bundle.metadata.payload_hash != ""
         import hashlib
+
         expected = hashlib.sha256(b"integrity test data").hexdigest()
         assert bundle.metadata.payload_hash == expected
 
-    def test_decrypt_succeeds_with_valid_hash(
-        self, cpabe_system: tuple, node_keys: tuple
-    ) -> None:
+    def test_decrypt_succeeds_with_valid_hash(self, cpabe_system: tuple, node_keys: tuple) -> None:
         """Verify decrypt_payload succeeds when hash matches."""
         service, mk, pp = cpabe_system
         priv_key, pub_key = node_keys
@@ -411,7 +409,8 @@ class TestSHA256Integrity:
         builder = BundleBuilder(service, pp)
         bundle = builder.create_secure_bundle(
             payload=b"valid hash payload",
-            source="src", destination="dst",
+            source="src",
+            destination="dst",
             dest_public_key=pub_key,
             policy=Policy("role:receiver"),
         )
@@ -428,18 +427,19 @@ class TestSHA256Integrity:
         builder = BundleBuilder(service, pp)
         bundle = builder.create_secure_bundle(
             payload=b"tamper test",
-            source="src", destination="dst",
+            source="src",
+            destination="dst",
             dest_public_key=pub_key,
             policy=Policy("role:receiver"),
         )
         # Corrupt the hash
-        bundle.metadata.payload_hash = "0000000000000000000000000000000000000000000000000000000000000000"
+        bundle.metadata.payload_hash = (
+            "0000000000000000000000000000000000000000000000000000000000000000"
+        )
         with pytest.raises(BundleIntegrityError):
             bundle.decrypt_payload(priv_key, user_key, pp, service)
 
-    def test_empty_hash_skips_verification(
-        self, cpabe_system: tuple, node_keys: tuple
-    ) -> None:
+    def test_empty_hash_skips_verification(self, cpabe_system: tuple, node_keys: tuple) -> None:
         """Verify that an empty hash (legacy bundle) skips integrity check."""
         service, mk, pp = cpabe_system
         priv_key, pub_key = node_keys
@@ -447,7 +447,8 @@ class TestSHA256Integrity:
         builder = BundleBuilder(service, pp)
         bundle = builder.create_secure_bundle(
             payload=b"legacy bundle",
-            source="src", destination="dst",
+            source="src",
+            destination="dst",
             dest_public_key=pub_key,
             policy=Policy("role:receiver"),
         )
@@ -465,7 +466,8 @@ class TestSHA256Integrity:
         builder = BundleBuilder(service, pp)
         bundle = builder.create_secure_bundle(
             payload=b"serialization test",
-            source="src", destination="dst",
+            source="src",
+            destination="dst",
             dest_public_key=pub_key,
             policy=Policy("role:receiver"),
         )

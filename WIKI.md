@@ -137,6 +137,8 @@ plaintext = hybrid_decrypt(ciphertext, priv_key)
 
 ### CP-ABE (Ciphertext-Policy Attribute-Based Encryption)
 
+> **Simulation-only stand-in.** This layer mimics the interface and access-control behaviour of CP-ABE but is not pairing-based and does not cryptographically enforce policies (the policy key derives from public parameters, and attribute lists are checked by ordinary code). Do not use it to protect real data; see the note in `README.md`.
+
 The inner encryption layer enforces access policies based on user attributes:
 
 ```python

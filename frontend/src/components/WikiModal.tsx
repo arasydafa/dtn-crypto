@@ -43,7 +43,7 @@ Every DTN bundle contains encrypted payload plus metadata including
 source, destination, TTL, priority, hop count, and integrity hash.
 
 - \`RSA-AES\` — RSA-OAEP wraps an ephemeral AES-256 session key, which encrypts the inner layer
-- \`CP-ABE\` — Ciphertext-Policy Attribute-Based Encryption enforces access policies like \`role:doctor AND dept:emergency\`
+- \`CP-ABE\` — Ciphertext-Policy Attribute-Based Encryption enforces access policies like \`role:doctor AND dept:emergency\` (in this simulator it is a simulated stand-in, not cryptographically secure ABE)
 - \`SHA-256\` — End-to-end integrity hash computed before encryption, verified after decryption
 
 ## Routing Algorithms
