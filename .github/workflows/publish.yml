@@ -1,17 +1,24 @@
 # publish.yml — GitHub Actions workflow for publishing to PyPI.
-# Purpose: Builds and publishes the package to PyPI when a version tag is pushed.
+# Purpose: Builds and publishes the package to PyPI (manual, confirmed runs only).
 # Dependencies: build, twine
-# Usage: Triggered on push of tags matching v*.*.* (e.g., v0.1.0).
+# Usage: Manual only (workflow_dispatch with confirmation); see the note below.
 
-name: Publish to PyPI
+name: Publish to PyPI (DISABLED)
 
+# DISABLED ON PURPOSE: this project is proprietary (all rights reserved; see LICENSE),
+# so it must not be published to public PyPI by pushing a tag. The tag trigger was removed;
+# the workflow can only be started by hand, and only after you type "publish" to confirm.
+# Delete this file, or restore the `push: tags` trigger, if the licensing decision changes.
 on:
-    push:
-        tags:
-            - "v*.*.*"
+    workflow_dispatch:
+        inputs:
+            confirm:
+                description: 'Type "publish" to confirm publishing a proprietary package to PyPI'
+                required: true
 
 jobs:
     publish:
+        if: ${{ github.event.inputs.confirm == 'publish' }}
         runs-on: ubuntu-latest
         environment: pypi
         permissions:

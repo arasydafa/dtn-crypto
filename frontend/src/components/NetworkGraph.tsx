@@ -193,9 +193,8 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         // Links - only active ones (use class selector to avoid picking up transfer/highlight lines)
         const visLinks = linksRef.current.filter((l) => l.active);
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const linkSel = linkGroup.selectAll<any, any>("line.link-base")
-            .data(visLinks, (d: any) => {
+        const linkSel = linkGroup.selectAll<SVGLineElement, GraphLink>("line.link-base")
+            .data(visLinks, (d) => {
                 if (!d) return "";
                 const s = typeof d.source === "object" ? (d.source as GraphNode).id : String(d.source);
                 const t = typeof d.target === "object" ? (d.target as GraphNode).id : String(d.target);
@@ -357,7 +356,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         }
 
         const ringSel = roleRingsGroup
-            .selectAll<any, typeof ringData[number]>("circle.dtn-role-ring")
+            .selectAll<SVGCircleElement, typeof ringData[number]>("circle.dtn-role-ring")
             .data(ringData, (d: typeof ringData[number]) => `${d.nodeId}-${d.role}`);
         ringSel.exit().remove();
         ringSel.enter().append("circle")
@@ -475,28 +474,28 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                 const pos = new Map(nodesRef.current.map((n) => [n.id, n]));
                 // Update data-bound links
                 linkGroup
-                    .selectAll<any, any>("line.link-base")
-                    .attr("x1", (d: any) => ((d.source as GraphNode).x ?? 0))
-                    .attr("y1", (d: any) => ((d.source as GraphNode).y ?? 0))
-                    .attr("x2", (d: any) => ((d.target as GraphNode).x ?? 0))
-                    .attr("y2", (d: any) => ((d.target as GraphNode).y ?? 0));
+                    .selectAll<SVGLineElement, GraphLink>("line.link-base")
+                    .attr("x1", (d) => ((d.source as GraphNode).x ?? 0))
+                    .attr("y1", (d) => ((d.source as GraphNode).y ?? 0))
+                    .attr("x2", (d) => ((d.target as GraphNode).x ?? 0))
+                    .attr("y2", (d) => ((d.target as GraphNode).y ?? 0));
 
                 // Update persistent transfer lines
                 linkGroup
-                    .selectAll<any, PersistentTransfer>("line.dtn-link-transfer")
-                    .attr("x1", (d: any) => {
+                    .selectAll<SVGLineElement, PersistentTransfer>("line.dtn-link-transfer")
+                    .attr("x1", (d) => {
                         const node = pos.get(d.from);
                         return node?.x ?? 0;
                     })
-                    .attr("y1", (d: any) => {
+                    .attr("y1", (d) => {
                         const node = pos.get(d.from);
                         return node?.y ?? 0;
                     })
-                    .attr("x2", (d: any) => {
+                    .attr("x2", (d) => {
                         const node = pos.get(d.to);
                         return node?.x ?? 0;
                     })
-                    .attr("y2", (d: any) => {
+                    .attr("y2", (d) => {
                         const node = pos.get(d.to);
                         return node?.y ?? 0;
                     });
@@ -630,18 +629,18 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         simulation.on("tick", () => {
             const pos = new Map(nodesRef.current.map((n) => [n.id, n]));
             linkGroup
-                .selectAll<any, any>("line.link-base")
-                .attr("x1", (d: any) => ((d.source as GraphNode).x ?? 0))
-                .attr("y1", (d: any) => ((d.source as GraphNode).y ?? 0))
-                .attr("x2", (d: any) => ((d.target as GraphNode).x ?? 0))
-                .attr("y2", (d: any) => ((d.target as GraphNode).y ?? 0));
+                .selectAll<SVGLineElement, GraphLink>("line.link-base")
+                .attr("x1", (d) => ((d.source as GraphNode).x ?? 0))
+                .attr("y1", (d) => ((d.source as GraphNode).y ?? 0))
+                .attr("x2", (d) => ((d.target as GraphNode).x ?? 0))
+                .attr("y2", (d) => ((d.target as GraphNode).y ?? 0));
 
             linkGroup
-                .selectAll<any, PersistentTransfer>("line.dtn-link-transfer")
-                .attr("x1", (d: any) => pos.get(d.from)?.x ?? 0)
-                .attr("y1", (d: any) => pos.get(d.from)?.y ?? 0)
-                .attr("x2", (d: any) => pos.get(d.to)?.x ?? 0)
-                .attr("y2", (d: any) => pos.get(d.to)?.y ?? 0);
+                .selectAll<SVGLineElement, PersistentTransfer>("line.dtn-link-transfer")
+                .attr("x1", (d) => pos.get(d.from)?.x ?? 0)
+                .attr("y1", (d) => pos.get(d.from)?.y ?? 0)
+                .attr("x2", (d) => pos.get(d.to)?.x ?? 0)
+                .attr("y2", (d) => pos.get(d.to)?.y ?? 0);
 
             nodeGroup
                 .selectAll<SVGCircleElement, GraphNode>("circle")

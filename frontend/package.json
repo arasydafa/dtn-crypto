@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@omega-os/ui": "file:../../omega-os",
+    "@omega-os/ui": "file:vendor/omega-os-ui-1.2.1.tgz",
     "chart.js": "^4.5.1",
     "d3": "^7.9.0",
     "lucide-react": "^1.48.0",

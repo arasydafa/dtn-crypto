@@ -1,0 +1,40 @@
+# frontend.yml — GitHub Actions workflow for the React frontend.
+# Purpose: Lints and builds the frontend (type-check + production bundle) on every change.
+# Dependencies: Node 20; @omega-os/ui is vendored in frontend/vendor/ so no private registry is needed.
+# Usage: Triggered automatically by GitHub Actions on push and pull_request.
+
+name: Frontend
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+jobs:
+    frontend:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        defaults:
+            run:
+                working-directory: frontend
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Set up Node
+              uses: actions/setup-node@v4
+              with:
+                  node-version: "20"
+                  cache: npm
+                  cache-dependency-path: frontend/package-lock.json
+
+            - name: Install dependencies
+              run: npm ci --no-audit --no-fund
+
+            - name: Lint
+              run: npm run lint
+
+            - name: Type-check and build
+              run: npm run build
