@@ -35,10 +35,13 @@ Where the ideas, algorithms and data in this project come from. Every entry belo
 ## Related work: attribute-based encryption in delay-tolerant networks
 
 16. A. Sudarsono, T. Nakanishi, "A Secure Data Exchange System in Wireless Delay Tolerant Network Using Attribute-Based Encryption," *Journal of Information Processing* 25:234–243, 2017. <https://www.jstage.jst.go.jp/article/ipsjjip/25/0/25_234/_article> (applies ABE to content access and to the authentication of routing messages in wireless DTNs; closely related prior work from the same research area as this project)
+17. A. Sudarsono, T. Nakanishi, "An Implementation of Secure Data Exchange in Wireless Delay Tolerant Network Using Attribute-Based Encryption," *Proc. Second International Symposium on Computing and Networking (CANDAR 2014)*, pp. 536–542. doi:[10.1109/CANDAR.2014.34](https://doi.org/10.1109/CANDAR.2014.34). (conference version of the work above)
+18. S. Huda, A. Sudarsono, T. Harsono, "Secure Communication and Information Exchange using Authenticated Ciphertext Policy Attribute-Based Encryption in Mobile Ad-hoc Network," *EMITTER International Journal of Engineering Technology* 4(1), 2016. doi:[10.24003/emitter.v4i1.116](https://doi.org/10.24003/emitter.v4i1.116). (CP-ABE combined with AES and HMAC in a mobile ad-hoc network)
+19. Munsyi, A. Sudarsono, M. U. H. Al Rasyid, "Secure Data Sensor in Environmental Monitoring System Using Attribute-Based Encryption with Revocation," *International Journal on Advanced Science, Engineering and Information Technology* 7(2), 2017. (CP-ABE with user revocation, which this project does not support)
 
 ## Simulation and data
 
-17. A. Keränen, J. Ott, T. Kärkkäinen, "The ONE Simulator for DTN Protocol Evaluation," *Proc. SIMUTools 2009*. doi:[10.4108/ICST.SIMUTOOLS2009.5674](https://doi.org/10.4108/ICST.SIMUTOOLS2009.5674). (the contact-trace format named `one` follows its connection events; this project is a separate implementation)
+20. A. Keränen, J. Ott, T. Kärkkäinen, "The ONE Simulator for DTN Protocol Evaluation," *Proc. SIMUTools 2009*. doi:[10.4108/ICST.SIMUTOOLS2009.5674](https://doi.org/10.4108/ICST.SIMUTOOLS2009.5674). (the contact-trace format named `one` follows its connection events; this project is a separate implementation)
 
 ### Contact traces
 
