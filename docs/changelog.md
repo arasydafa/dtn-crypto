@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **Five real datasets supported and evaluated** (SocioPatterns conference, hospital, office, primary school, high school): labelled-column slot files are auto-detected, `.zip` archives are read, `scripts/fetch_real_traces.py` fetches all of them, and `docs/simulator/real-traces.md` reports paired results and caveats (the best router differs between traces)
 - **Real-data trace support**: new `snapshots` trace format (SocioPatterns `t a b` slot files, consecutive slots merged), gzip input, `--trace-resolution`, `scripts/fetch_real_traces.py` and real-data tests (skipped unless the dataset is fetched). Parsing the real Hypertext 2009 dataset exposed that the earlier formats rejected it entirely
 - **BLS12-381 for the real CP-ABE backend** (default `bsw07`; `bsw07-bn254` keeps the old curve): G1 subgroup checks and cofactor clearing, a curve id byte on all serialized material, selectable in the CLI, API and UI next to the fast research simulation
 - Tidier charts panel: the delivery ratio is a ring gauge with a delivered/in-transit/expired/dropped breakdown, all chart cards share one height (the 3-column layout never applied because of a stray `}` in the class name), Network Statistics is compact, and the graph refits when its canvas is resized
@@ -31,6 +32,7 @@ All notable changes to the DTN Crypto Simulator project.
 - CP-ABE is documented as a simulation-only stand-in
 
 ### Fixed
+- `bundle_drop_rate` could exceed 1: a bundle dropped at its source was also counted as expired. Outcomes are now exclusive (delivery ratio was never affected)
 - Charts used dark-theme colours on the light theme (heavy black grid lines) and now follow the theme
 - d3-zoom exceptions (`Could not resolve relative length`) when the graph was fitted while the SVG had no layout
 - Frontend builds from a clean checkout: `@omega-os/ui` is vendored (`frontend/vendor/`) instead of pointing at a sibling folder, so `npm ci`, the Docker image and CI work; the 24 `no-explicit-any` lint errors in the graph are fixed and a frontend CI job lints and builds

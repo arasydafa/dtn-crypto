@@ -166,9 +166,11 @@ class MetricsCollector:
                 # Record transmission time
                 if bundle.transmission_time_ms > 0:
                     metrics.transmission_times_ms.append(bundle.transmission_time_ms)
-            if bundle.dropped:
+            # A bundle has exactly one final outcome (delivered, dropped or expired), so
+            # the rates below can never exceed 1.
+            if not bundle.delivered and bundle.dropped:
                 metrics.dropped_bundles += 1
-            if bundle.expired:
+            elif not bundle.delivered and bundle.expired:
                 metrics.expired_bundles += 1
 
             # Crypto overhead

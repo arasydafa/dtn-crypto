@@ -956,7 +956,8 @@ class SimulationEngine:
         for node in self.nodes.values():
             node.remove_bundle(bundle_id)
         bundle = self._all_bundles.get(bundle_id)
-        if bundle is None or bundle.delivered or bundle.expired:
+        # Outcomes are exclusive: a bundle already dropped at its source never expires too.
+        if bundle is None or bundle.delivered or bundle.expired or bundle.dropped:
             return
 
         bundle.expired = True

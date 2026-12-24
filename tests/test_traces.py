@@ -184,3 +184,47 @@ def test_gzip_files_are_read_transparently(tmp_path: Path) -> None:
     with gzip.open(path, "wt", encoding="utf-8") as f:
         f.write(SNAPSHOTS)
     assert load_contact_trace(str(path)).fmt == "snapshots"
+
+
+# --- SocioPatterns variants: labelled extra columns and zip archives ------------------------
+
+
+def test_labelled_extra_columns_are_detected_as_snapshots() -> None:
+    text = "31220 1426 1488 3B 3B\n31240 1426 1488 3B 3B\n31300 1426 1500 3B 4A\n"
+    trace = parse_contact_trace(text, normalize=False)
+    assert trace.fmt == "snapshots"
+    assert sorted((e["start"], e["end"]) for e in trace.entries) == [
+        (31200.0, 31240.0),
+        (31280.0, 31300.0),
+    ]
+
+
+def test_a_numeric_four_column_row_is_still_a_table() -> None:
+    assert parse_contact_trace("1 2 10 20\n", normalize=False).fmt == "table"
+
+
+def test_numeric_extra_columns_need_the_format_to_be_forced() -> None:
+    text = "20 1 2 7 9\n40 1 2 7 9\n"
+    assert parse_contact_trace(text, normalize=False).fmt == "table"  # ambiguous: read as a table
+    forced = parse_contact_trace(text, fmt="snapshots", normalize=False)
+    assert [(e["start"], e["end"]) for e in forced.entries] == [(0.0, 40.0)]
+
+
+def test_zip_archives_are_read(tmp_path: Path) -> None:
+    import zipfile
+
+    path = tmp_path / "trace.dat.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("tij.dat", SNAPSHOTS)
+    assert load_contact_trace(str(path)).fmt == "snapshots"
+    empty = tmp_path / "empty.zip"
+    with zipfile.ZipFile(empty, "w"):
+        pass
+    with pytest.raises(ValueError, match="no files"):
+        load_contact_trace(str(empty))
+
+
+def test_undecodable_bytes_do_not_crash_the_loader(tmp_path: Path) -> None:
+    path = tmp_path / "odd.txt"
+    path.write_bytes(b"20 1 2\n40 1 2\n# caf\xe9 comment\n")
+    assert load_contact_trace(str(path)).fmt == "snapshots"

@@ -78,6 +78,7 @@ nav:
       - Scenarios: simulator/scenarios.md
       - CLI Usage: simulator/cli.md
       - Threat Model and Attacks: simulator/attacks.md
+      - Real Contact Traces: simulator/real-traces.md
   - Web UI:
       - Overview: web-ui/index.md
       - Dashboard: web-ui/dashboard.md

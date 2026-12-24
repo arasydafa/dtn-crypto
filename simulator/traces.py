@@ -19,8 +19,9 @@ Supported formats (``fmt="auto"`` detects them):
 * ``snapshots`` — one row per *time slot*: ``t node_a node_b [extra...]`` means the
   two nodes were in contact during the slot of ``resolution`` seconds that ends at
   ``t`` (SocioPatterns face-to-face datasets use 20 s). Consecutive slots of the same
-  pair are merged into one contact. Detected automatically for 3-column files;
-  force it with ``fmt="snapshots"`` for files with extra columns.
+  pair are merged into one contact. Detected automatically for 3-column files and for
+  files whose fourth column is a label (``t a b class_a class_b``); force it with
+  ``fmt="snapshots"`` when the extra columns are numeric.
 
 Host ids may be any tokens; they are mapped to ``node-0`` .. ``node-<n-1>`` in
 sorted order (numerically when every id is an integer), so the mapping is
@@ -72,6 +73,14 @@ class ContactTrace:
         return len(self.hosts)
 
 
+def _is_number(token: str) -> bool:
+    try:
+        float(token)
+    except ValueError:
+        return False
+    return True
+
+
 def _detect(first: str) -> str:
     tokens = first.split()
     if len(tokens) >= 5 and tokens[1].upper() == "CONN":
@@ -80,6 +89,10 @@ def _detect(first: str) -> str:
         return "csv"
     if len(tokens) == 3:
         return "snapshots"  # "t a b": a table needs at least four columns
+    if len(tokens) >= 4 and not _is_number(tokens[3]):
+        # "t a b class_a class_b": a table's fourth column is an end time, so a label means
+        # per-slot rows with extra columns (SocioPatterns school/hospital/office files).
+        return "snapshots"
     return "table"
 
 
@@ -290,15 +303,24 @@ def load_contact_trace(
 ) -> ContactTrace:
     """Read and parse a contact-trace file (see :func:`parse_contact_trace`).
 
-    Files ending in ``.gz`` are decompressed transparently.
+    Files ending in ``.gz`` are decompressed transparently, and ``.zip`` archives are read
+    through their first data file.
     """
     if path.endswith(".gz"):
         import gzip
 
-        with gzip.open(path, "rt", encoding="utf-8") as f:
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as f:
             text = f.read()
+    elif path.endswith(".zip"):
+        import zipfile
+
+        with zipfile.ZipFile(path) as archive:
+            members = [n for n in archive.namelist() if not n.endswith("/")]
+            if not members:
+                raise ValueError(f"{path} contains no files")
+            text = archive.read(members[0]).decode("utf-8", errors="replace")
     else:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
     return parse_contact_trace(
         text, fmt=fmt, scale=scale, normalize=normalize, resolution=resolution
