@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- References page with verified citations (`docs/references.md`), `THIRD_PARTY_NOTICES.md` and `CITATION.cff`
 - **Five real datasets supported and evaluated** (SocioPatterns conference, hospital, office, primary school, high school): labelled-column slot files are auto-detected, `.zip` archives are read, `scripts/fetch_real_traces.py` fetches all of them, and `docs/simulator/real-traces.md` reports paired results and caveats (the best router differs between traces)
 - **Real-data trace support**: new `snapshots` trace format (SocioPatterns `t a b` slot files, consecutive slots merged), gzip input, `--trace-resolution`, `scripts/fetch_real_traces.py` and real-data tests (skipped unless the dataset is fetched). Parsing the real Hypertext 2009 dataset exposed that the earlier formats rejected it entirely
 - **BLS12-381 for the real CP-ABE backend** (default `bsw07`; `bsw07-bn254` keeps the old curve): G1 subgroup checks and cofactor clearing, a curve id byte on all serialized material, selectable in the CLI, API and UI next to the fast research simulation

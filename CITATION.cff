@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software in research, please cite it as below. Use of the software itself requires the copyright holder's permission (see LICENSE)."
+type: software
+title: "dtn-crypto: Hybrid RSA-AES + CP-ABE Encryption for Delay-Tolerant Networks"
+abstract: >-
+  A Python library and discrete-event simulator for protecting delay-tolerant
+  network bundles with hybrid RSA-AES encryption and ciphertext-policy
+  attribute-based encryption (CP-ABE), with Epidemic, PRoPHET and
+  Spray-and-Wait routing, an attacker model, real contact-trace import and a
+  web dashboard. The default CP-ABE backend is a research simulation; the
+  optional real backend is research-grade and not production cryptography.
+authors:
+  - family-names: Kurniawan
+    given-names: Arasy Dafa Sulistya
+repository-code: "https://github.com/arasydafa/dtn-crypto"
+version: 0.2.0
+date-released: "2026-08-24"
+keywords:
+  - delay-tolerant networking
+  - DTN
+  - cryptography
+  - CP-ABE
+  - attribute-based encryption
+  - network simulation
