@@ -90,4 +90,5 @@ nav:
       - Contributing: development/contributing.md
       - Testing: development/testing.md
       - Project Structure: development/project-structure.md
+  - References: references.md
   - Changelog: changelog.md

@@ -51,6 +51,7 @@ dtn-crypto provides layered cryptographic protection for DTN bundle payloads, co
 - [Contributing](#contributing)
 - [License](#license)
 - [Citation](#citation)
+- [References and Third-Party Notices](#references-and-third-party-notices)
 
 ---
 
@@ -691,3 +692,9 @@ If you use dtn-crypto in academic research, please cite:
                along with a network simulator and real-time web dashboard.}
 }
 ```
+
+---
+
+## References and Third-Party Notices
+
+The algorithms and data behind this project, with verified citations, are listed in [docs/references.md](docs/references.md). Open-source components and the SocioPatterns datasets (not redistributed here) are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). GitHub's "Cite this repository" button reads [CITATION.cff](CITATION.cff).
