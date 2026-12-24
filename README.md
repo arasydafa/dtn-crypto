@@ -50,6 +50,7 @@ dtn-crypto provides layered cryptographic protection for DTN bundle payloads, co
 - [Running Tests](#running-tests)
 - [Project Structure](#project-structure)
 - [Contributing](#contributing)
+- [Acknowledgements](#acknowledgements)
 - [License](#license)
 - [Citation](#citation)
 - [References and Third-Party Notices](#references-and-third-party-notices)
@@ -674,9 +675,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines on:
 
 ---
 
+## Acknowledgements
+
+The D4 final project this work grew out of was supervised by Prof. Amang Sudarsono and Prof. Mieke Yuliana. Prof. Amang's research on attribute-based encryption in delay-tolerant networks is cited in [docs/references.md](docs/references.md). The real contact traces used in the evaluation come from the [SocioPatterns](https://www.sociopatterns.org) collaboration.
+
+---
+
 ## License
 
-Copyright (c) 2024-2026 Arasy Dafa Sulistya Kurniawan. **All rights reserved.** This is proprietary software originating from academic (D4) research; no permission is granted to use, copy, modify or distribute it without the copyright holder's written consent. See [LICENSE](LICENSE) for details.
+Copyright (c) 2024-2026 Arasy Dafa Sulistya Kurniawan. **All rights reserved.** This is proprietary software originating from academic (D4) research; no permission is granted to use, copy, modify or distribute it without the copyright holder's written consent. The source is publicly readable, but this is **not** open-source software. See [LICENSE](LICENSE) for details.
 
 ---
 
