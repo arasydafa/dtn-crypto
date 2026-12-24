@@ -124,8 +124,12 @@ async def websocket_live(websocket: WebSocket) -> None:
         except (json.JSONDecodeError, TypeError):
             await websocket.send_json({"error": "Invalid JSON configuration"})
             return
-        except ValidationError:
-            await websocket.send_json({"error": "Invalid simulation configuration"})
+        except ValidationError as exc:
+            # Say *why*: e.g. the real CP-ABE backends are limited to small runs.
+            reason = "; ".join(
+                str(e["msg"]).removeprefix("Value error, ") for e in exc.errors()[:2]
+            )
+            await websocket.send_json({"error": f"Invalid simulation configuration: {reason}"})
             return
 
         if not try_acquire_slot():

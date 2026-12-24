@@ -5,6 +5,8 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **Real-data trace support**: new `snapshots` trace format (SocioPatterns `t a b` slot files, consecutive slots merged), gzip input, `--trace-resolution`, `scripts/fetch_real_traces.py` and real-data tests (skipped unless the dataset is fetched). Parsing the real Hypertext 2009 dataset exposed that the earlier formats rejected it entirely
+- **BLS12-381 for the real CP-ABE backend** (default `bsw07`; `bsw07-bn254` keeps the old curve): G1 subgroup checks and cofactor clearing, a curve id byte on all serialized material, selectable in the CLI, API and UI next to the fast research simulation
 - Tidier charts panel: the delivery ratio is a ring gauge with a delivered/in-transit/expired/dropped breakdown, all chart cards share one height (the 3-column layout never applied because of a stray `}` in the class name), Network Statistics is compact, and the graph refits when its canvas is resized
 - README demo: replay GIF and dark/light screenshots (`docs/assets/`)
 - **Responsive UI**: below 768 px the sidebar is a drawer (closed by default, closes on Run), the header collapses to icons, the results strip scrolls horizontally under the toolbar, and the legend/speed selector are hidden; checked at 390 px and 768 px
@@ -14,7 +16,7 @@ All notable changes to the DTN Crypto Simulator project.
 - **Contact-trace import** (`--contact-trace`, ONE/CSV/table formats, `--trace-format`, `--trace-time-scale`) with a synthetic sample trace
 - **Attack simulation** (`--attack blackhole|tamper|forge|insider`, API `attack`/`attacker_fraction`): compromised-node behaviours with ground-truth detection metrics (`metrics.attacks`), reported in batch tables
 - **Authenticated bundles**: the immutable header is bound to the outer ciphertext as AEAD associated data and the source signs header + ciphertext (RSA-PSS); destinations verify the claimed source. New `BundleAuthenticationError`/`BundlePolicyError`
-- **Real CP-ABE backend** (`bsw07`): Bethencourt-Sahai-Waters on BN128 via the optional `abe` extra, selectable with `get_cpabe_service("bsw07")`, `--cpabe-backend` and the API's `cpabe_backend` field; cryptographically enforced and collusion-resistant (research-grade, slow). The default backend remains the fast, non-secure stand-in
+- **Real CP-ABE backend** (`bsw07`): Bethencourt-Sahai-Waters on **BLS12-381 (~120-bit)** by default, or on the legacy BN254 curve (~100-bit) as `bsw07-bn254`, via the optional `abe` extra, selectable with `get_cpabe_service("bsw07")`, `--cpabe-backend` and the API's `cpabe_backend` field; cryptographically enforced and collusion-resistant (research-grade, slow). The default backend remains the fast, non-secure stand-in
 - Contact plans (`--contact-plan`, per-contact `bandwidth_bps`/`delay_s`) and a scenario-level `propagation_delay_s` (20 s in `deepspace`)
 - BPv7 bundle fragmentation in PCAP captures for payloads over 60 kB
 - `--runs N` batch mode: repeat over consecutive seeds and report mean ± 95% CI per router (paired seeds), with per-run and summary CSV export

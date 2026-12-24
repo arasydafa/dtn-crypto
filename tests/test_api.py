@@ -395,7 +395,9 @@ class TestWebSocketOrigin:
     def test_invalid_configuration_is_reported(self) -> None:
         with self._connect(None) as ws:
             ws.send_json({"router": "nope"})
-            assert ws.receive_json() == {"error": "Invalid simulation configuration"}
+            error = ws.receive_json()["error"]
+            assert error.startswith("Invalid simulation configuration: ")
+            assert "router" not in error or len(error) > 40  # a reason follows the prefix
 
 
 class TestConcurrencyLimit:
@@ -489,9 +491,19 @@ class TestCpabeBackendField:
 
     def test_real_backend_is_limited_to_small_runs(self) -> None:
         pytest.importorskip("py_ecc")
-        for extra in ({"nodes": 30}, {"duration": 3600}, {"message_rate": 5.0}):
-            resp = client.post("/simulate", json={"cpabe_backend": "bsw07", **extra})
-            assert resp.status_code == 422, extra
+        for backend in ("bsw07", "bsw07-bn254"):
+            for extra in ({"nodes": 30}, {"duration": 3600}, {"message_rate": 5.0}):
+                resp = client.post("/simulate", json={"cpabe_backend": backend, **extra})
+                assert resp.status_code == 422, (backend, extra)
+
+    def test_both_real_curves_run_small_simulations(self) -> None:
+        pytest.importorskip("py_ecc")
+        for backend in ("bsw07", "bsw07-bn254"):
+            resp = client.post(
+                "/simulate",
+                json={"cpabe_backend": backend, "nodes": 4, "duration": 300, "message_rate": 1.0},
+            )
+            assert resp.status_code == 200, backend
 
     def test_real_backend_small_run_works(self) -> None:
         pytest.importorskip("py_ecc")
@@ -501,3 +513,15 @@ class TestCpabeBackendField:
         )
         assert resp.status_code == 200
         assert resp.json()["metrics"]["total_bundles"] > 0
+
+
+class TestConfigErrorsExplainThemselves:
+    """The UI shows the server's message, so it has to say what to change."""
+
+    def test_websocket_explains_the_real_backend_limits(self) -> None:
+        pytest.importorskip("py_ecc")
+        with client.websocket_connect("/ws/live") as ws:
+            ws.send_json({"cpabe_backend": "bsw07", "nodes": 30})
+            error = ws.receive_json()["error"]
+        assert "nodes <= 20" in error and "duration <= 1800" in error and "bsw07" in error
+        assert "Value error" not in error  # no pydantic noise

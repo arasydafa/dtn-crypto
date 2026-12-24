@@ -596,16 +596,18 @@ class CPABEBackend(Protocol):
         ...
 
 
-CPABE_BACKENDS = ("simulated", "bsw07")
+CPABE_BACKENDS = ("simulated", "bsw07", "bsw07-bn254")
 
 
 def get_cpabe_service(backend: str = "simulated") -> CPABEBackend:
     """Create a CP-ABE service by backend name.
 
     Args:
-        backend: ``"simulated"`` (fast stand-in, NOT secure; the default) or
-            ``"bsw07"`` (real Bethencourt-Sahai-Waters CP-ABE; slow, needs the
-            ``abe`` extra: ``pip install 'dtn-crypto[abe]'``).
+        backend: ``"simulated"`` (fast research stand-in, NOT secure; the default),
+            ``"bsw07"`` (real Bethencourt-Sahai-Waters CP-ABE on BLS12-381, about
+            120-bit security) or ``"bsw07-bn254"`` (the same scheme on the legacy
+            BN254 curve, about 100-bit). The real backends are slower and need the
+            ``abe`` extra: ``pip install 'dtn-crypto[abe]'``.
 
     Returns:
         A service implementing :class:`CPABEBackend`.
@@ -616,8 +618,8 @@ def get_cpabe_service(backend: str = "simulated") -> CPABEBackend:
     """
     if backend == "simulated":
         return CPABEService()
-    if backend == "bsw07":
+    if backend in ("bsw07", "bsw07-bn254"):
         from .cpabe_bsw07 import BSW07CPABEService
 
-        return BSW07CPABEService()
+        return BSW07CPABEService("bn254" if backend == "bsw07-bn254" else "bls12-381")
     raise ValueError(f"Unknown CP-ABE backend '{backend}'. Available: {', '.join(CPABE_BACKENDS)}")

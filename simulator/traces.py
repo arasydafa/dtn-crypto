@@ -16,6 +16,11 @@ Supported formats (``fmt="auto"`` detects them):
   ``delay_s``). Without a header the order is ``node_a, node_b, start, end``.
 * ``table`` — whitespace-separated rows ``node_a node_b start end [extra...]``,
   as in the Haggle/Infocom/CRAWDAD contact tables. Extra columns are ignored.
+* ``snapshots`` — one row per *time slot*: ``t node_a node_b [extra...]`` means the
+  two nodes were in contact during the slot of ``resolution`` seconds that ends at
+  ``t`` (SocioPatterns face-to-face datasets use 20 s). Consecutive slots of the same
+  pair are merged into one contact. Detected automatically for 3-column files;
+  force it with ``fmt="snapshots"`` for files with extra columns.
 
 Host ids may be any tokens; they are mapped to ``node-0`` .. ``node-<n-1>`` in
 sorted order (numerically when every id is an integer), so the mapping is
@@ -37,7 +42,7 @@ _HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "bandwidth_bps": ("bandwidth_bps", "bandwidth", "rate_bps"),
     "delay_s": ("delay_s", "delay", "latency_s"),
 }
-FORMATS = ("auto", "one", "csv", "table")
+FORMATS = ("auto", "one", "csv", "table", "snapshots")
 
 
 @dataclass
@@ -73,6 +78,8 @@ def _detect(first: str) -> str:
         return "one"
     if "," in first:
         return "csv"
+    if len(tokens) == 3:
+        return "snapshots"  # "t a b": a table needs at least four columns
     return "table"
 
 
@@ -174,11 +181,41 @@ def _parse_table(lines: list[tuple[int, str]]) -> list[tuple[str, str, float, fl
     return contacts
 
 
+def _parse_snapshots(
+    lines: list[tuple[int, str]], resolution: float
+) -> list[tuple[str, str, float, float, None, None]]:
+    """Merge per-slot ``t a b`` rows into contacts (slot ``t`` covers ``[t - resolution, t]``)."""
+    if resolution <= 0:
+        raise ValueError("resolution must be positive")
+    slots: dict[tuple[str, str], set[float]] = {}
+    for line_no, line in lines:
+        tokens = line.split()
+        if len(tokens) < 3:
+            raise ValueError(f"line {line_no}: expected 't node_a node_b'")
+        t = _to_float(tokens[0], line_no, "time")
+        a, b = sorted((tokens[1], tokens[2]))
+        slots.setdefault((a, b), set()).add(t)
+
+    contacts: list[tuple[str, str, float, float, None, None]] = []
+    for (a, b), times in slots.items():
+        ordered = sorted(times)
+        start, end = ordered[0] - resolution, ordered[0]
+        for t in ordered[1:]:
+            if t - resolution <= end + 1e-9:  # this slot starts where the last one ended
+                end = t
+            else:
+                contacts.append((a, b, start, end, None, None))
+                start, end = t - resolution, t
+        contacts.append((a, b, start, end, None, None))
+    return contacts
+
+
 def parse_contact_trace(
     text: str,
     fmt: str = "auto",
     scale: float = 1.0,
     normalize: bool = True,
+    resolution: float = 20.0,
 ) -> ContactTrace:
     """Parse a contact trace.
 
@@ -187,6 +224,8 @@ def parse_contact_trace(
         fmt: ``auto``, ``one``, ``csv`` or ``table``.
         scale: Multiplier converting the trace's time unit to seconds.
         normalize: Shift times so the first contact starts at 0.
+        resolution: Slot length in the trace's own time unit for the ``snapshots``
+            format (SocioPatterns: 20).
 
     Returns:
         The parsed trace.
@@ -206,8 +245,10 @@ def parse_contact_trace(
     if not lines:
         raise ValueError("trace contains no contacts")
     detected = _detect(lines[0][1]) if fmt == "auto" else fmt
-    parser = {"one": _parse_one, "csv": _parse_csv, "table": _parse_table}[detected]
-    raw = parser(lines)
+    if detected == "snapshots":
+        raw = _parse_snapshots(lines, resolution)
+    else:
+        raw = {"one": _parse_one, "csv": _parse_csv, "table": _parse_table}[detected](lines)
 
     skipped = 0
     kept = []
@@ -245,7 +286,20 @@ def load_contact_trace(
     fmt: str = "auto",
     scale: float = 1.0,
     normalize: bool = True,
+    resolution: float = 20.0,
 ) -> ContactTrace:
-    """Read and parse a contact-trace file (see :func:`parse_contact_trace`)."""
-    with open(path, encoding="utf-8") as f:
-        return parse_contact_trace(f.read(), fmt=fmt, scale=scale, normalize=normalize)
+    """Read and parse a contact-trace file (see :func:`parse_contact_trace`).
+
+    Files ending in ``.gz`` are decompressed transparently.
+    """
+    if path.endswith(".gz"):
+        import gzip
+
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            text = f.read()
+    else:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    return parse_contact_trace(
+        text, fmt=fmt, scale=scale, normalize=normalize, resolution=resolution
+    )

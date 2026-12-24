@@ -131,3 +131,56 @@ def test_cli_trace_works_with_batch_and_rejects_conflicts(tmp_path: Path) -> Non
     plan.write_text('[{"node_a":"node-0","node_b":"node-1","start":0,"end":5}]')
     assert main([*base, "--contact-plan", str(plan), "--output", str(tmp_path)]) == 1
     assert main(["--contact-trace", str(tmp_path / "missing.txt")]) == 1
+
+
+# --- "snapshots" format (SocioPatterns style: one row per time slot) ---------------------------
+
+SNAPSHOTS = """\
+20 7 3
+40 3 7
+60 7 3
+100 3 7
+20 5 3
+"""
+
+
+def test_snapshots_are_detected_and_consecutive_slots_merge() -> None:
+    trace = parse_contact_trace(SNAPSHOTS, normalize=False)
+    assert trace.fmt == "snapshots"
+    got = sorted((e["node_a"], e["node_b"], e["start"], e["end"]) for e in trace.entries)
+    # hosts 3,5,7 -> node-0,1,2. Pair 3-7: slots 20,40,60 -> [0,60]; slot 100 -> [80,100]. Pair 3-5: slot 20.
+    assert got == [
+        ("node-0", "node-1", 0.0, 20.0),
+        ("node-0", "node-2", 0.0, 60.0),
+        ("node-0", "node-2", 80.0, 100.0),
+    ]
+
+
+def test_snapshots_pair_order_does_not_matter_and_duplicates_collapse() -> None:
+    trace = parse_contact_trace("20 1 2\n20 2 1\n40 1 2\n", fmt="snapshots", normalize=False)
+    assert [(e["start"], e["end"]) for e in trace.entries] == [(0.0, 40.0)]
+
+
+def test_snapshots_resolution_and_forced_format_with_extra_columns() -> None:
+    # SocioPatterns files such as the primary-school data have extra class columns.
+    text = "300 10 11 1A 1A\n600 10 11 1A 1A\n1500 10 11 1A 1A\n"
+    trace = parse_contact_trace(text, fmt="snapshots", resolution=300, normalize=False)
+    assert [(e["start"], e["end"]) for e in trace.entries] == [(0.0, 600.0), (1200.0, 1500.0)]
+    with pytest.raises(ValueError):
+        parse_contact_trace(text, fmt="snapshots", resolution=0)
+
+
+def test_snapshots_total_contact_time_equals_slots_times_resolution() -> None:
+    rows = [(t, a, b) for t in range(20, 400, 20) for a, b in ((1, 2), (2, 3)) if (t // 20 + a) % 3]
+    text = "\n".join(f"{t} {a} {b}" for t, a, b in rows)
+    trace = parse_contact_trace(text, normalize=False)
+    assert sum(e["end"] - e["start"] for e in trace.entries) == len(rows) * 20
+
+
+def test_gzip_files_are_read_transparently(tmp_path: Path) -> None:
+    import gzip
+
+    path = tmp_path / "trace.dat.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as f:
+        f.write(SNAPSHOTS)
+    assert load_contact_trace(str(path)).fmt == "snapshots"
