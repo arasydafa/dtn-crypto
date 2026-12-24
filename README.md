@@ -38,6 +38,7 @@ dtn-crypto provides layered cryptographic protection for DTN bundle payloads, co
 
 ## Table of Contents
 
+- [Background](#background)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Installation](#installation)
@@ -52,6 +53,12 @@ dtn-crypto provides layered cryptographic protection for DTN bundle payloads, co
 - [License](#license)
 - [Citation](#citation)
 - [References and Third-Party Notices](#references-and-third-party-notices)
+
+---
+
+## Background
+
+dtn-crypto grew out of the author's D4 (applied bachelor's) final project, *Implementation of a Cryptographic System in Delay Tolerant Network (DTN) Architecture for Deep Space Communication*. That project set out to design, implement and analyse the impact of hybrid AES-RSA encryption and Ciphertext-Policy Attribute-Based Encryption (CP-ABE) in a DTN architecture for deep-space communication, using a custom Python library for DTN and CP-ABE written by the author. This repository continues that work: it adds a real pairing-based CP-ABE backend, an attacker model, a more faithful link model and replay of real contact traces. Related research on attribute-based encryption in delay-tolerant networks is listed in [docs/references.md](docs/references.md).
 
 ---
 
