@@ -32,3 +32,15 @@ Development tools (pytest, ruff, httpx, MkDocs and its plugins) are used for tes
 
 * **Contact traces** are produced by the [SocioPatterns](https://www.sociopatterns.org) collaboration and distributed under Creative Commons licences for non-commercial use with attribution. They are not stored in this repository; `scripts/fetch_real_traces.py` downloads them into the git-ignored `data/` folder. If you publish results obtained with them, cite the papers listed in [docs/references.md](docs/references.md) and acknowledge SocioPatterns.
 * **Algorithms** (Epidemic, PRoPHET, Spray-and-Wait, Bethencourt-Sahai-Waters CP-ABE) follow their published descriptions; see [docs/references.md](docs/references.md).
+
+## If you build, deploy or distribute this project
+
+The "all rights reserved" notice in [LICENSE](LICENSE) covers only this project's own code. Each component above keeps its own licence, and none of them is affected by it.
+
+Those licences (MIT, ISC, BSD-3-Clause, Apache-2.0) let you use and ship the components, on the condition that their copyright and licence notices stay with every copy you distribute. Reading the source on GitHub or installing from the registries needs nothing extra. Two situations need care:
+
+* **A Docker image or a hosted web dashboard.** The image contains the Python packages, and the served JavaScript bundle contains React, d3, Chart.js and others. Keep their licence texts available with it (for example as a `licenses.txt` generated from the lock files, or served next to the bundle).
+* **Apache-2.0 components** (`TypeScript` as a dev tool is not shipped; `cryptography` is dual-licensed Apache-2.0 OR BSD-3-Clause, so the BSD terms can be followed instead). If a component you ship carries a `NOTICE` file, reproduce it.
+
+The datasets are different: their terms (attribution, non-commercial) apply to anything you publish that uses them, not only to copies of the files.
+

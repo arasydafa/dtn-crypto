@@ -10,8 +10,7 @@ abstract: >-
   web dashboard. The default CP-ABE backend is a research simulation; the
   optional real backend is research-grade and not production cryptography.
 authors:
-  - family-names: Kurniawan
-    given-names: Arasy Dafa Sulistya
+  - given-names: Arasy Dafa Sulistya Kurniawan
 repository-code: "https://github.com/arasydafa/dtn-crypto"
 version: 0.2.0
 date-released: "2026-08-24"
