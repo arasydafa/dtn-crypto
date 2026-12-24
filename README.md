@@ -395,12 +395,12 @@ python run_simulation.py --contact-trace scenarios/sample_trace_one.txt --durati
 python run_simulation.py --contact-trace haggle.txt --trace-format table --trace-time-scale 1 ...
 ```
 
-`scenarios/sample_trace_one.txt` is a small **synthetic** trace (two communities, 8 hosts) for trying the feature; it is not a real dataset. For a **real** one run `python scripts/fetch_real_traces.py`, which downloads the SocioPatterns *Hypertext 2009* face-to-face contacts (113 attendees, 59 h, 20 s resolution, 9,865 contacts) into the git-ignored `data/` folder; that dataset is third-party (CC BY-NC-SA 3.0, non-commercial, please cite Isella et al., J. Theor. Biol. 2011) and is deliberately not stored in this repository:
+`scenarios/sample_trace_one.txt` is a small **synthetic** trace (two communities, 8 hosts) for trying the feature; it is not a real dataset. For **real** ones run `python scripts/fetch_real_traces.py`, which downloads five SocioPatterns face-to-face datasets (a conference, a hospital ward, an office, a primary school and a high school; 75-327 people, 1-11 days, 20 s resolution; about 1.3 MB) into the git-ignored `data/` folder. They are third-party data (Creative Commons, non-commercial; the script prints the papers to cite) and are deliberately not stored in this repository:
 
 ```bash
 python run_simulation.py --contact-trace data/ht2009_contact_list.dat.gz --duration 86400 --compare
 ```
- With a fixed trace, `--runs` varies only the message workload (seeds), so the confidence intervals reflect workload variability, not mobility variability; use several traces to capture that. Details are in [docs/simulator/scenarios.md](docs/simulator/scenarios.md).
+ With a fixed trace, `--runs` varies only the message workload (seeds), so the confidence intervals reflect workload variability, not mobility variability; use several traces to capture that. Details, results on five real datasets (where the best router differs from trace to trace) and the caveats are in [docs/simulator/real-traces.md](docs/simulator/real-traces.md) and [docs/simulator/scenarios.md](docs/simulator/scenarios.md).
 
 ### Custom Configuration
 

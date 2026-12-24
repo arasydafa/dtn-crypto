@@ -45,7 +45,31 @@ Disaster-scenario defaults (see the caveats), 1 message per minute across the ne
 
 Paired differences in delivery ratio (same seed, same workload): PRoPHET − Epidemic **+0.088 ± 0.005**, Spray − Epidemic **+0.172 ± 0.008**, PRoPHET − Spray **−0.084 ± 0.004**. All are significant, and the ordering held in 10 of 10 seeds. The pattern (flooding collapses under limited buffers, bounded replication wins) is the one reported in the DTN routing literature.
 
-MULTI_TRACE_PLACEHOLDER
+## Five traces, five different answers
+
+The same experiment on all five datasets (delivery ratio, mean ± 95% CI; 10 paired seeds for the conference trace, 5 for the others; every run uses the whole trace except the office one, which is cut to its first 72 h of 274 h):
+
+| Trace | Epidemic | PRoPHET | Spray-and-Wait | PRoPHET − Spray (paired) |
+|---|---|---|---|---|
+| Hypertext 2009 (conference) | 0.055 ± 0.002 | 0.143 ± 0.006 | **0.227 ± 0.009** | −0.084 ± 0.004 |
+| Hospital ward | 0.036 ± 0.003 | 0.119 ± 0.011 | **0.128 ± 0.012** | −0.009 ± 0.005 |
+| Office | 0.025 ± 0.002 | 0.021 ± 0.003 | **0.033 ± 0.004** | −0.012 ± 0.002 |
+| Primary school | 0.101 ± 0.013 | **0.151 ± 0.018** | 0.142 ± 0.023 | +0.009 ± 0.006 |
+| High school | 0.045 ± 0.004 | **0.137 ± 0.009** | 0.088 ± 0.008 | +0.049 ± 0.006 |
+
+What this shows:
+
+* **No router wins everywhere.** Spray-and-Wait is best on the conference, hospital and office traces; PRoPHET is best on both schools. A single trace would have crowned the wrong router in two of the five settings.
+* **Statistical significance is not practical significance.** With paired seeds the confidence intervals are tight, so even a 0.009 gap (hospital, primary school) is detectable, but under about one percentage point it is negligible in practice. Treat those two as ties.
+* **Epidemic is never the best.** In the office trace it is almost level with PRoPHET (PRoPHET is even 0.004 lower).
+* **Plausible reasons (hypotheses, not tested here):** in the schools the same people meet again and again within classes, which gives PRoPHET's contact history something to learn; at the conference mixing is more uniform and Spray's fast, bounded spreading wins; the office trace is sparse over many days and PRoPHET forwards very little (about 800 transfers per run against about 7,900 for Spray).
+
+Reproduce a row with, for example:
+
+```bash
+python run_simulation.py --contact-trace data/HighSchool2013_proximity_net.csv.gz \
+    --duration 364000 --message-rate 1 --compare --runs 5
+```
 
 ## What these results can and cannot tell you
 
