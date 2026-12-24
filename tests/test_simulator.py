@@ -512,3 +512,24 @@ def test_inbound_marks_block_duplicate_planning() -> None:
     node = Node(node_id="n", buffer_size=2)
     node.inbound.add("b1")
     assert node.has_bundle("b1") and not node.has_bundle("b2")
+
+
+def test_bundle_outcomes_are_mutually_exclusive(tmp_path: Path) -> None:
+    """Regression: a bundle dropped at its source (buffer full) was also counted as expired,
+    so drop_rate could exceed 1 (seen in 3 of 90 real-trace runs)."""
+    plan = [
+        {"node_a": "node-0", "node_b": "node-1", "start": 5 + 40 * k, "end": 25 + 40 * k}
+        for k in range(12)
+    ]
+    engine = _plan_engine(
+        tmp_path, plan, nodes=2, message_rate=40.0, params={"buffer_size": 1, "bundle_ttl": 120}
+    )
+    metrics = engine.run()
+    assert metrics.dropped_bundles > 0, "the scenario must actually overflow the source buffer"
+    assert (
+        metrics.delivered_bundles + metrics.dropped_bundles + metrics.expired_bundles
+        <= metrics.total_bundles
+    )
+    assert 0.0 <= metrics.bundle_drop_rate <= 1.0
+    for bundle in engine._all_bundles.values():
+        assert sum([bundle.delivered, bundle.dropped, bundle.expired]) <= 1, bundle.bundle_id
