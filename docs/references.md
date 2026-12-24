@@ -32,9 +32,13 @@ Where the ideas, algorithms and data in this project come from. Every entry belo
 * BSW07 is adapted to an asymmetric (type-3) pairing, whereas the original paper describes a symmetric one.
 * Only chosen-plaintext security is claimed; attribute revocation and multiple authorities are not supported. The implementation is pure Python and not constant-time. See [CP-ABE Access Control](crypto/cp-abe.md).
 
+## Related work: attribute-based encryption in delay-tolerant networks
+
+16. A. Sudarsono, T. Nakanishi, "A Secure Data Exchange System in Wireless Delay Tolerant Network Using Attribute-Based Encryption," *Journal of Information Processing* 25:234–243, 2017. <https://www.jstage.jst.go.jp/article/ipsjjip/25/0/25_234/_article> (applies ABE to content access and to the authentication of routing messages in wireless DTNs; closely related prior work from the same research area as this project)
+
 ## Simulation and data
 
-16. A. Keränen, J. Ott, T. Kärkkäinen, "The ONE Simulator for DTN Protocol Evaluation," *Proc. SIMUTools 2009*. doi:[10.4108/ICST.SIMUTOOLS2009.5674](https://doi.org/10.4108/ICST.SIMUTOOLS2009.5674). (the contact-trace format named `one` follows its connection events; this project is a separate implementation)
+17. A. Keränen, J. Ott, T. Kärkkäinen, "The ONE Simulator for DTN Protocol Evaluation," *Proc. SIMUTools 2009*. doi:[10.4108/ICST.SIMUTOOLS2009.5674](https://doi.org/10.4108/ICST.SIMUTOOLS2009.5674). (the contact-trace format named `one` follows its connection events; this project is a separate implementation)
 
 ### Contact traces
 
