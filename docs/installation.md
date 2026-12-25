@@ -9,7 +9,7 @@ pip install dtn-crypto
 ## From Source (All Features)
 
 ```bash
-git clone https://github.com/dtn-crypto/dtn-crypto.git
+git clone https://github.com/arasydafa/dtn-crypto.git
 cd dtn-crypto
 pip install -e ".[all]"
 ```

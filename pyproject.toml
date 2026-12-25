@@ -61,10 +61,10 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/dtn-crypto/dtn-crypto"
-Documentation = "https://github.com/dtn-crypto/dtn-crypto#readme"
-Repository = "https://github.com/dtn-crypto/dtn-crypto"
-Issues = "https://github.com/dtn-crypto/dtn-crypto/issues"
+Homepage = "https://github.com/arasydafa/dtn-crypto"
+Documentation = "https://github.com/arasydafa/dtn-crypto#readme"
+Repository = "https://github.com/arasydafa/dtn-crypto"
+Issues = "https://github.com/arasydafa/dtn-crypto/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["dtn_crypto", "simulator", "api"]
@@ -95,7 +95,7 @@ ignore = [
 known-first-party = ["dtn_crypto", "simulator", "api"]
 
 [tool.coverage.run]
-source = ["dtn_crypto"]
+source = ["dtn_crypto", "simulator", "api"]
 branch = true
 
 [tool.coverage.report]

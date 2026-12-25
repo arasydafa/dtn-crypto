@@ -13,7 +13,7 @@ Thank you for your interest in contributing to DTN Crypto! This guide will help 
 ### Clone and Install
 
 ```bash
-git clone https://github.com/dtn-crypto/dtn-crypto.git
+git clone https://github.com/arasydafa/dtn-crypto.git
 cd dtn-crypto
 
 # Install Python dependencies

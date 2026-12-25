@@ -2,6 +2,8 @@
 
 Thank you for your interest in contributing to DTN Crypto! This guide will help you get started.
 
+> The source is publicly readable but this is proprietary software (all rights reserved, see [LICENSE](LICENSE)), not open source. Please open an issue to discuss a change before sending a pull request.
+
 ## Development Setup
 
 ### Prerequisites
@@ -13,7 +15,7 @@ Thank you for your interest in contributing to DTN Crypto! This guide will help 
 ### Clone and Install
 
 ```bash
-git clone https://github.com/dtn-crypto/dtn-crypto.git
+git clone https://github.com/arasydafa/dtn-crypto.git
 cd dtn-crypto
 
 # Install Python dependencies

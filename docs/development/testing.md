@@ -2,15 +2,9 @@
 
 ## Test Suite Overview
 
-The project has **129 tests** across 5 test modules:
+The suite covers the cryptography library (RSA-AES, CP-ABE, the real BSW07 backend, bundles and signatures), the simulator (routing, attacks, batch statistics, trace import, PCAP) and the API. Run `pytest --collect-only -q` for the current number of tests.
 
-| Module | Tests | Coverage |
-|---|---|---|
-| `dtn_crypto` (Phase 1) | 55 | ~96% (RSA-AES, CP-ABE, bundles) |
-| `dtn_crypto` (Phase 4) | 5 | SHA-256 integrity verification |
-| `simulator/pcap_logger` (Phase 3) | 19 | PCAP + BPv7 encoding |
-| `api/` (Phase 3) | 19 | REST + WebSocket endpoints |
-| `api/` (Phase 4) | 4 | Integrity, timing, custom payload |
+Tests that need the real SocioPatterns datasets are skipped unless the files are present in `data/` (`python scripts/fetch_real_traces.py`).
 
 ## Running Tests
 
@@ -25,7 +19,7 @@ pytest -v
 pytest tests/test_rsa_aes.py -v
 
 # Run with coverage report
-pytest --cov=dtn_crypto --cov-report=term-missing
+pytest --cov=dtn_crypto --cov=simulator --cov=api --cov-report=term-missing
 
 # Run specific test class
 pytest tests/test_cpabe.py::TestCPABE -v
