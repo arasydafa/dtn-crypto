@@ -6,7 +6,8 @@
 #   from dtn_crypto.bundle import BundleBuilder, SecureBundle
 #   builder = BundleBuilder(cpabe_service, public_params)
 #   bundle = builder.create_secure_bundle(payload, src, dst, rsa_pub, policy)
-#   plaintext = bundle.decrypt_payload(rsa_priv, user_key, public_params, cpabe_service)
+#   plaintext = bundle.decrypt_payload(rsa_priv, user_key, public_params, cpabe_service,
+#                                      source_public_key=source_rsa_pub)
 
 """DTN Bundle wrapping with layered hybrid RSA-AES + CP-ABE encryption.
 
@@ -33,6 +34,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import IntEnum
+from typing import Any
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
@@ -81,6 +83,12 @@ class BundleMetadata:
         max_hop_count: Maximum allowed hops before the bundle is dropped.
         is_encrypted: Whether the payload is encrypted.
         crypto_layers: List of cryptographic layers applied (e.g., ["rsa_aes", "cpabe"]).
+        payload_hash: SHA-256 fingerprint of the *encrypted* payload, for display and logs.
+            It is deliberately not a hash of the plaintext (an unkeyed plaintext hash in clear
+            metadata would let anyone confirm a guessed message) and it is not a security
+            control: integrity comes from AES-GCM and the source signature.
+        authenticated: Always True for bundles built by this library (the header is bound to
+            the ciphertext). It is informational and never trusted when decrypting.
     """
 
     bundle_id: str
@@ -190,7 +198,26 @@ class BundleMetadata:
         )
 
 
+# Marks a decrypt_payload() argument that must be passed explicitly (None is a real choice).
+_REQUIRED: Any = object()
 _PSS = padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.DIGEST_LENGTH)
+
+
+def payload_fingerprint(encrypted_payload: dict[str, str]) -> str:
+    """SHA-256 fingerprint of an encrypted payload (RSA-wrapped key, nonce, ciphertext).
+
+    Args:
+        encrypted_payload: The serialized outer-layer ciphertext dict.
+
+    Returns:
+        Hex digest, length-prefixed so field boundaries cannot be shifted.
+    """
+    digest = hashlib.sha256()
+    for name in ("encrypted_key", "nonce", "ciphertext"):
+        raw = str(encrypted_payload.get(name, "")).encode("ascii")
+        digest.update(len(raw).to_bytes(4, "big"))
+        digest.update(raw)
+    return digest.hexdigest()
 
 
 @dataclass
@@ -258,14 +285,14 @@ class SecureBundle:
         cpabe_user_key: CPABEUserKey,
         cpabe_public_params: CPABEPublicParams,
         cpabe_service: CPABEBackend,
-        source_public_key: rsa.RSAPublicKey | None = None,
+        source_public_key: rsa.RSAPublicKey | None = _REQUIRED,  # type: ignore[assignment]
     ) -> bytes:
         """Decrypt the bundle payload through both cryptographic layers.
 
         Decryption order:
-        0. If ``source_public_key`` is given, verify the source's signature
+        0. Verify the source's signature with ``source_public_key``
         1. RSA-AES hybrid decryption (outer layer) to recover CP-ABE ciphertext;
-           for authenticated bundles the immutable header is the AEAD
+           the immutable header, recomputed from the metadata in hand, is the AEAD
            associated data, so any header modification is detected here
         2. CP-ABE decryption (inner layer) to recover plaintext
 
@@ -274,17 +301,26 @@ class SecureBundle:
             cpabe_user_key: The user's CP-ABE attribute-based key.
             cpabe_public_params: CP-ABE public parameters.
             cpabe_service: The CP-ABE service instance for decryption.
-            source_public_key: The claimed source's RSA public key. When given,
-                the bundle must carry a valid signature from that key.
+            source_public_key: The claimed source's RSA public key; the bundle must
+                carry a valid signature from that key. This argument is required.
+                Pass ``None`` only to skip source authentication on purpose: anyone
+                who knows the destination's public key can then forge a bundle.
 
         Returns:
             The decrypted plaintext bytes.
 
         Raises:
+            TypeError: If ``source_public_key`` was not passed at all.
             BundleAuthenticationError: If the signature is missing/invalid, or
                 the outer layer fails authentication (tampered ciphertext or header).
             BundleDecryptionError: If an inner decryption layer fails.
         """
+        if source_public_key is _REQUIRED:
+            raise TypeError(
+                "decrypt_payload() needs source_public_key: pass the source's RSA public key "
+                "to verify its signature, or None to skip source authentication on purpose "
+                "(without it anyone who knows your public key can forge a bundle)."
+            )
         if source_public_key is not None and not self.verify_signature(source_public_key):
             raise BundleAuthenticationError(
                 f"Invalid or missing source signature for bundle {self.metadata.bundle_id}"
@@ -292,10 +328,11 @@ class SecureBundle:
         try:
             # Layer 2 (Outer): RSA-AES hybrid decryption
             hybrid_ct = HybridCiphertext.from_dict(self.encrypted_payload)
-            if self.metadata.authenticated:
-                # Never trust the AAD stored in the dict: recompute it from the
-                # header we were handed, so header tampering fails the GCM tag.
-                hybrid_ct = dataclasses.replace(hybrid_ct, aad=self.metadata.header_bytes())
+            # Never trust the AAD stored in the dict, nor the ``authenticated`` flag
+            # (both travel with the bundle and could be changed in transit): always
+            # recompute the AAD from the header we were handed, so header tampering
+            # fails the GCM tag.
+            hybrid_ct = dataclasses.replace(hybrid_ct, aad=self.metadata.header_bytes())
             cpabe_ct_bytes = hybrid_decrypt(hybrid_ct, rsa_private_key)
         except Exception as e:
             raise BundleAuthenticationError(
@@ -319,16 +356,6 @@ class SecureBundle:
             raise BundlePolicyError(
                 f"CP-ABE decryption failed for bundle {self.metadata.bundle_id}: {e}"
             ) from e
-
-        # Verify SHA-256 integrity if hash is present
-        if self.metadata.payload_hash:
-            computed_hash = hashlib.sha256(plaintext).hexdigest()
-            if computed_hash != self.metadata.payload_hash:
-                raise BundleIntegrityError(
-                    f"SHA-256 integrity check failed for bundle "
-                    f"{self.metadata.bundle_id}: expected "
-                    f"{self.metadata.payload_hash[:16]}..., got {computed_hash[:16]}..."
-                )
 
         return plaintext
 
@@ -381,7 +408,12 @@ class BundleAuthenticationError(BundleDecryptionError):
 
 
 class BundleIntegrityError(BundleDecryptionError):
-    """Raised when SHA-256 integrity verification fails after decryption."""
+    """Historical: integrity failure after decryption.
+
+    ``decrypt_payload`` no longer raises it (integrity comes from AES-GCM and the source
+    signature, which raise :class:`BundleAuthenticationError`); the class is kept so
+    existing ``except`` clauses still work.
+    """
 
 
 class BundleBuilder:
@@ -470,9 +502,6 @@ class BundleBuilder:
         if creation_time is None:
             creation_time = current_timestamp()
 
-        # Compute SHA-256 integrity hash of plaintext before encryption
-        payload_hash = hashlib.sha256(payload).hexdigest()
-
         # Layer 1 (Inner): CP-ABE encryption under policy
         cpabe_ct = self._cpabe_service.encrypt(payload, self._cpabe_public_params, policy)
         cpabe_ct_bytes = json.dumps(cpabe_ct.to_dict()).encode("utf-8")
@@ -489,7 +518,6 @@ class BundleBuilder:
             max_hop_count=max_hop_count,
             is_encrypted=True,
             crypto_layers=["cpabe", "rsa_aes"],
-            payload_hash=payload_hash,
             authenticated=True,
         )
 
@@ -501,6 +529,7 @@ class BundleBuilder:
             encrypted_payload=hybrid_ct.to_dict(),
             cpabe_policy=policy.policy_string,
         )
+        bundle.metadata.payload_hash = payload_fingerprint(bundle.encrypted_payload)
         if source_private_key is not None:
             bundle.sign(source_private_key)
         return bundle

@@ -342,9 +342,12 @@ def test_bundle_builder_with_real_abe(abe) -> None:  # type: ignore[no-untyped-d
         dest_public_key=private.public_key(),
         policy=Policy("role:doctor AND dept:er"),
     )
-    assert bundle.decrypt_payload(private, keys["doctor_er"], pp, service) == b"layered"
+    assert (
+        bundle.decrypt_payload(private, keys["doctor_er"], pp, service, source_public_key=None)
+        == b"layered"
+    )
     with pytest.raises(BundleDecryptionError):
-        bundle.decrypt_payload(private, keys["nurse"], pp, service)
+        bundle.decrypt_payload(private, keys["nurse"], pp, service, source_public_key=None)
 
 
 def test_simulated_backend_is_not_secure() -> None:

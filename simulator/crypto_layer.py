@@ -176,17 +176,18 @@ class CryptoLayer:
     ) -> bytes | None:
         """Decrypt a bundle's payload at the destination node.
 
-        Verifies the source signature (when the source node is given), then
-        removes the RSA-AES and CP-ABE layers and records decryption time. On
-        failure ``bundle.decrypt_failure`` says why: ``"authentication_fail"``
-        (forged or modified in transit), ``"integrity_fail"`` (plaintext hash
-        mismatch), ``"policy_mismatch"`` (CP-ABE refused) or ``"error"``.
+        Verifies the source signature, then removes the RSA-AES and CP-ABE
+        layers and records decryption time. A bundle whose claimed source is not
+        a known node cannot be verified and is refused. On failure
+        ``bundle.decrypt_failure`` says why: ``"authentication_fail"`` (forged,
+        unknown source, or modified in transit), ``"policy_mismatch"`` (CP-ABE
+        refused) or ``"error"``.
 
         Args:
             bundle: The simulation bundle to decrypt.
             dest_node: The destination node performing decryption.
             source_node: The claimed source node, whose public key verifies the
-                signature.
+                signature; None means the claimed source is unknown.
 
         Returns:
             Decrypted plaintext bytes, or None if decryption fails.
@@ -201,6 +202,14 @@ class CryptoLayer:
                 bundle.bundle_id,
                 dest_node.node_id,
             )
+            return None
+
+        if source_node is None or source_node.rsa_public_key is None:
+            # Nothing to verify the signature against: never decrypt on trust.
+            logger.warning(
+                "Bundle %s names an unknown source %r; refusing it", bundle.bundle_id, bundle.source
+            )
+            bundle.decrypt_failure = "authentication_fail"
             return None
 
         start = time.perf_counter()
@@ -233,7 +242,7 @@ class CryptoLayer:
                 dest_node.cpabe_user_key,
                 self._public_params,
                 self._cpabe_service,
-                source_public_key=source_node.rsa_public_key if source_node else None,
+                source_public_key=source_node.rsa_public_key,
             )
         except BundleAuthenticationError:
             logger.warning(

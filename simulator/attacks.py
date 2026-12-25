@@ -152,8 +152,6 @@ def try_abe_bypass(
 
 def _with_header_aad(outer: HybridCiphertext, bundle: SimBundle) -> HybridCiphertext:
     """Attach the header AAD the legitimate recipient would recompute."""
-    if not bundle.authenticated:
-        return outer
     from dataclasses import replace
 
     from dtn_crypto.bundle import BundleMetadata, BundlePriority

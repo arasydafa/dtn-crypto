@@ -2,7 +2,7 @@
 
 **Hybrid RSA-AES + CP-ABE encryption library, DTN network simulator, and web-based visualization for Delay-Tolerant Networks.**
 
-dtn-crypto provides layered cryptographic protection for DTN bundle payloads, combining RSA-AES hybrid encryption for confidentiality with Ciphertext-Policy Attribute-Based Encryption (CP-ABE) for fine-grained access control. It includes a discrete-event network simulator with three routing algorithms, SHA-256 end-to-end bundle integrity verification, simulated transmission timing, custom payload support, and a responsive React + TypeScript web dashboard with Wireshark-compatible PCAP bundle protocol capture.
+dtn-crypto provides layered cryptographic protection for DTN bundle payloads, combining RSA-AES hybrid encryption for confidentiality with Ciphertext-Policy Attribute-Based Encryption (CP-ABE) for fine-grained access control. It includes a discrete-event network simulator with three routing algorithms, authenticated bundles (AES-GCM with the header bound as associated data, plus a source signature), simulated transmission timing, custom payload support, and a responsive React + TypeScript web dashboard with Wireshark-compatible PCAP bundle protocol capture.
 
 > **⚠️ The default CP-ABE backend is a simulation-only stand-in — not secure.**
 > The default (`simulated`) backend reproduces the interface and access-control
@@ -70,7 +70,7 @@ dtn-crypto grew out of the author's D4 (applied bachelor's) final project, *Impl
 - **CP-ABE policy-based access control** -- Boolean attribute policies (AND/OR/nested); default is a simulation-only stand-in; optional real BSW07 backend, see the note above
 - **DTN bundle wrapping** -- Two-layer encryption in a serializable bundle format
 - **Full key lifecycle** -- Generation, serialization (PEM), and deserialization
-- **SHA-256 bundle integrity** -- Plaintext hash computed before encryption, verified after decryption
+- **Authenticated bundles** -- The immutable header is bound to the ciphertext (AES-GCM associated data) and the source signs the bundle (RSA-PSS); forged or modified bundles are rejected at the destination
 - **Type-safe** -- Complete type annotations on every function
 - **Minimal dependencies** -- Only `cryptography` for production use
 
@@ -128,7 +128,7 @@ dtn-crypto grew out of the author's D4 (applied bachelor's) final project, *Impl
 |  +-----------------------------------------------------+  |
 |                                                            |
 |  Metadata: bundle_id, src, dst, TTL, priority, hop_count,  |
-|           payload_hash (SHA-256)                            |
+|           payload_hash (SHA-256 of the ciphertext, display)  |
 +-----------------------------------------------------------+
 ```
 
@@ -155,7 +155,7 @@ System Architecture:
                                     |
                               +-----v-----+
                               |  Crypto   |   dtn_crypto (RSA-AES + CP-ABE)
-                              |  Layer    |   + SHA-256 integrity hashing
+                              |  Layer    |   + authenticated bundles
                               +-----+-----+
                                     |
                               +-----v-----+
@@ -241,7 +241,8 @@ from dtn_crypto import CPABEService, Policy, BundleBuilder, generate_rsa_keypair
 # Setup crypto systems
 cpabe = CPABEService()
 master_key, public_params = cpabe.setup()
-priv_key, pub_key = generate_rsa_keypair()
+priv_key, pub_key = generate_rsa_keypair()  # the destination's RSA keys
+src_priv, src_pub = generate_rsa_keypair()  # the source's signing keys
 user_key = cpabe.keygen(master_key, public_params, ["role:receiver"])
 
 # Create and encrypt a secure DTN bundle
@@ -252,10 +253,13 @@ bundle = builder.create_secure_bundle(
     destination="earth-station",
     dest_public_key=pub_key,
     policy=Policy("role:receiver"),
+    source_private_key=src_priv,
 )
 
-# Decrypt at destination
-plaintext = bundle.decrypt_payload(priv_key, user_key, public_params, cpabe)
+# Decrypt at destination, verifying the source's signature
+plaintext = bundle.decrypt_payload(
+    priv_key, user_key, public_params, cpabe, source_public_key=src_pub
+)
 assert plaintext == b"Hello from deep space!"
 ```
 
@@ -317,10 +321,12 @@ assert matcher.evaluate(policy, ["role:doctor", "dept:emergency"]) is True
 assert matcher.evaluate(policy, ["role:nurse"]) is False
 ```
 
-### SHA-256 Bundle Integrity
+### Authenticated Bundles
 
 ```python
-from dtn_crypto import BundleBuilder, BundleIntegrityError
+from dtn_crypto import BundleAuthenticationError, generate_rsa_keypair
+
+src_priv, src_pub = generate_rsa_keypair()  # the source node's signing key
 
 bundle = builder.create_secure_bundle(
     payload=b"critical telemetry data",
@@ -328,17 +334,20 @@ bundle = builder.create_secure_bundle(
     destination="ground-station",
     dest_public_key=pub_key,
     policy=Policy("role:operator"),
+    source_private_key=src_priv,  # the source signs the bundle (RSA-PSS)
 )
 
-# Hash is stored in metadata
-print(bundle.metadata.payload_hash)  # e.g. "a3f2..."
+# A fingerprint of the *encrypted* payload, for display and logs (not a security control)
+print(bundle.metadata.payload_hash)
 
-# Decryption verifies integrity automatically
+# Decryption verifies the signature and that the header was not modified in transit
 try:
-    plaintext = bundle.decrypt_payload(priv_key, user_key, pp, cpabe)
-except BundleIntegrityError:
-    print("Payload was tampered with during transit!")
+    plaintext = bundle.decrypt_payload(priv_key, user_key, pp, cpabe, source_public_key=src_pub)
+except BundleAuthenticationError:
+    print("Forged, or modified in transit!")
 ```
+
+`source_public_key` is required: pass the source's key to verify its signature, or `None` to skip source authentication on purpose (anyone who knows the destination's public key can then forge a bundle). The header is always recomputed from the bundle's metadata and used as AES-GCM associated data, so changing the source, TTL or priority fails decryption. Integrity comes from AES-GCM and the signature; `payload_hash` is only a fingerprint of the ciphertext (an unkeyed hash of the plaintext in clear metadata would let anyone confirm a guessed message).
 
 ---
 
@@ -547,8 +556,8 @@ uv run python run_simulation.py --router epidemic --nodes 10 --pcap --live-udp
 | Function / Class | Parameters | Returns | Description |
 |---|---|---|---|
 | `BundleBuilder.create_secure_bundle` | `payload, source, destination, dest_public_key, policy` | `SecureBundle` | Create dual-layer encrypted bundle |
-| `SecureBundle.decrypt_payload` | `rsa_priv, cpabe_key, params, service` | `bytes` | Decrypt and verify integrity |
-| `BundleIntegrityError` | -- | -- | Raised when SHA-256 verification fails |
+| `SecureBundle.decrypt_payload` | `rsa_priv, cpabe_key, params, service, source_public_key` | `bytes` | Verify the source signature, decrypt both layers (`source_public_key=None` skips verification on purpose) |
+| `BundleAuthenticationError` | -- | -- | Raised when the signature or the AES-GCM header/ciphertext authentication fails |
 
 ---
 

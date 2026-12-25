@@ -22,7 +22,7 @@ The DTN Crypto Simulator is organized into four main layers:
           ↕
 +-----------------------------------------------------------+
 |                    Crypto Layer (dtn_crypto/)              |
-|  Hybrid RSA-AES  |  CP-ABE  |  SHA-256 Integrity         |
+|  Hybrid RSA-AES  |  CP-ABE  |  Authenticated bundles     |
 +-----------------------------------------------------------+
 ```
 
@@ -34,7 +34,7 @@ The core encryption library providing:
 
 - **`rsa_aes.py`** — Hybrid RSA-OAEP + AES-256-GCM encryption
 - **`cpabe.py`** — Ciphertext-Policy Attribute-Based Encryption with policy parsing
-- **`bundle.py`** — Secure bundle format with dual-layer encryption and SHA-256 integrity
+- **`bundle.py`** — Secure bundle format with dual-layer encryption, header binding and source signatures
 - **`utils.py`** — Key generation, PEM serialization, base64 encoding
 
 ### `simulator/` — Network Simulator
@@ -84,10 +84,10 @@ TypeScript + Vite web dashboard:
 
 ### Bundle Lifecycle
 
-1. **Creation** — Source node encrypts payload (CP-ABE + RSA-AES) with SHA-256 hash
+1. **Creation** — Source node encrypts payload (CP-ABE + RSA-AES) and signs the bundle
 2. **Forwarding** — Relay nodes buffer and forward when contacts are available
 3. **Routing** — Algorithm determines which contacts to use (flood, probabilistic, or token-limited)
-4. **Delivery** — Destination decrypts both layers and verifies integrity
+4. **Delivery** — Destination verifies the signature, then decrypts both layers
 5. **Metrics** — Latency, hop count, and timing recorded for analysis
 
 ## Design Decisions
