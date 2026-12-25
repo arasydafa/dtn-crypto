@@ -353,7 +353,7 @@ The transmission time accumulates across each hop, so a bundle that traverses 3 
 
 | Scenario | `link_bandwidth_bps` | Description |
 |---|---|---|
-| Deep Space | 1,000 | Interplanetary DSN links |
+| Deep Space | 1,000 | Low bandwidth and a long link delay (simplified, not an orbital model) |
 | Disaster | 100,000 | Ad-hoc mesh radio links |
 | Military | 50,000 | Tactical radio networks |
 | Custom | 100,000 | Default for custom configs |

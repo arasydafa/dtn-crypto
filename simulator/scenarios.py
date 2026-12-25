@@ -46,9 +46,10 @@ def get_scenario_config(
         "deepspace": {
             "name": "Deep Space Communication",
             "description": (
-                "High delay (minutes), rare contacts, critical data integrity. "
-                "Simulates interplanetary communication between spacecraft, "
-                "orbiters, and ground stations."
+                "Low bandwidth (1 kbps), a long one-way link delay (20 s here, a stand-in) "
+                "and sparse random contacts between a ground station, orbiters and rovers. "
+                "Not an orbital model: for real light-times use a contact plan "
+                "(scenarios/deep_space_mars_example.json)."
             ),
             "params": {
                 "num_nodes": num_nodes,

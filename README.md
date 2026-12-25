@@ -78,7 +78,7 @@ dtn-crypto grew out of the author's D4 (applied bachelor's) final project, *Impl
 - **3 routing algorithms** -- Epidemic, PRoPHET (probabilistic with predictability aging + transitivity), Spray-and-Wait (binary mode)
 - **Discrete-event simulation** -- heapq priority queue for chronological event processing
 - **Crypto integration** -- Real RSA-AES hybrid encryption plus CP-ABE (simulated by default, real with `--cpabe-backend bsw07`) on every bundle
-- **3 preset scenarios** -- Deep space, disaster relief, military operations
+- **3 preset scenarios** -- Deep space (simplified), disaster relief, military operations; contact plans and real traces for anything more realistic
 - **Metrics collection** -- JSON + CSV export, comparison tables across routers
 - **Custom configurations** -- JSON config files for arbitrary scenarios
 - **Transmission timing** -- Simulated per-hop timing based on link bandwidth
@@ -365,7 +365,7 @@ except BundleAuthenticationError:
 
 | Scenario | Description | Bandwidth |
 |---|---|---|
-| `deepspace` | Interplanetary DTN with long delays, sparse contacts | 1,000 bps |
+| `deepspace` | Low bandwidth, a 20 s link delay (a stand-in) and sparse random contacts; not an orbital model, see [scenarios](docs/simulator/scenarios.md) for realistic light-time delays | 1,000 bps |
 | `disaster` | Post-disaster mesh network with mobile nodes | 100,000 bps |
 | `military` | Tactical military network with CP-ABE policy enforcement | 50,000 bps |
 
