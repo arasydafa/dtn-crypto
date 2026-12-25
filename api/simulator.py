@@ -74,6 +74,8 @@ def _metrics_to_response(metrics: Any) -> MetricsResponse:
         dropped_bundles=metrics.dropped_bundles,
         expired_bundles=metrics.expired_bundles,
         delivery_ratio=round(metrics.delivery_ratio, 4),
+        policy_denied_bundles=metrics.policy_denied_bundles,
+        readable_ratio=round(metrics.readable_ratio, 4),
         avg_latency_seconds=round(metrics.avg_latency_seconds, 3),
         bundle_drop_rate=round(metrics.bundle_drop_rate, 4),
         avg_encrypt_overhead_ms=round(metrics.avg_encrypt_overhead_ms, 3),

@@ -31,10 +31,14 @@ class SimulationMetrics:
 
     Attributes:
         total_bundles: Total number of bundles generated.
-        delivered_bundles: Number of bundles successfully delivered.
+        delivered_bundles: Number of bundles that reached their destination (including
+            ones the CP-ABE policy then refused to decrypt for it).
         dropped_bundles: Number of bundles dropped (buffer full, hop limit).
         expired_bundles: Number of bundles that expired (TTL).
         delivery_ratio: Fraction of bundles delivered (0.0 to 1.0).
+        policy_denied_bundles: Delivered bundles whose content the destination's CP-ABE
+            attributes did not satisfy (delivered, but not readable).
+        readable_ratio: Fraction of bundles delivered and readable by their destination.
         avg_latency_seconds: Average delivery latency in seconds.
         latencies: List of individual delivery latencies.
         bundle_drop_rate: Fraction of bundles dropped.
@@ -54,6 +58,8 @@ class SimulationMetrics:
     dropped_bundles: int = 0
     expired_bundles: int = 0
     delivery_ratio: float = 0.0
+    policy_denied_bundles: int = 0
+    readable_ratio: float = 0.0
     avg_latency_seconds: float = 0.0
     latencies: list[float] = field(default_factory=list)
     bundle_drop_rate: float = 0.0
@@ -157,6 +163,8 @@ class MetricsCollector:
         for bundle in self._bundles:
             if bundle.delivered:
                 metrics.delivered_bundles += 1
+                if bundle.policy_denied:
+                    metrics.policy_denied_bundles += 1
                 lat = bundle.latency()
                 if lat is not None:
                     metrics.latencies.append(lat)
@@ -186,6 +194,9 @@ class MetricsCollector:
         # Compute ratios
         if metrics.total_bundles > 0:
             metrics.delivery_ratio = metrics.delivered_bundles / metrics.total_bundles
+            metrics.readable_ratio = (
+                metrics.delivered_bundles - metrics.policy_denied_bundles
+            ) / metrics.total_bundles
             metrics.bundle_drop_rate = (
                 metrics.dropped_bundles + metrics.expired_bundles
             ) / metrics.total_bundles
@@ -242,6 +253,8 @@ class MetricsCollector:
             "dropped_bundles": metrics.dropped_bundles,
             "expired_bundles": metrics.expired_bundles,
             "delivery_ratio": round(metrics.delivery_ratio, 4),
+            "policy_denied_bundles": metrics.policy_denied_bundles,
+            "readable_ratio": round(metrics.readable_ratio, 4),
             "avg_latency_seconds": round(metrics.avg_latency_seconds, 3),
             "bundle_drop_rate": round(metrics.bundle_drop_rate, 4),
             "avg_encrypt_overhead_ms": round(metrics.avg_encrypt_overhead_ms, 3),
@@ -295,6 +308,8 @@ class MetricsCollector:
                     "avg_encrypt_overhead_ms",
                     "avg_decrypt_overhead_ms",
                     "total_transfers",
+                    "policy_denied_bundles",
+                    "readable_ratio",
                 ]
             )
             writer.writerow(
@@ -312,6 +327,8 @@ class MetricsCollector:
                     round(metrics.avg_encrypt_overhead_ms, 3),
                     round(metrics.avg_decrypt_overhead_ms, 3),
                     metrics.total_transfers,
+                    metrics.policy_denied_bundles,
+                    round(metrics.readable_ratio, 4),
                 ]
             )
 

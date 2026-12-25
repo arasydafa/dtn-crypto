@@ -37,13 +37,13 @@ Disaster-scenario defaults (see the caveats), 1 message per minute across the ne
 
 | Router | Delivery ratio | Avg latency (s) | Transfers | Overhead ratio² |
 |---|---|---|---|---|
-| Epidemic | 0.055 ± 0.002 | 26,817 ± 1,357 | 34,029 | 175.3 ± 7.1 |
-| PRoPHET | 0.143 ± 0.006 | 24,610 ± 387 | 25,834 | 50.7 ± 2.6 |
-| Spray-and-Wait | 0.227 ± 0.009 | 22,099 ± 342 | 14,470 | 17.2 ± 0.7 |
+| Epidemic | 0.087 ± 0.003 | 26,810 ± 784 | 34,120 | 110.1 ± 2.9 |
+| PRoPHET | 0.235 ± 0.005 | 24,710 ± 295 | 25,711 | 30.2 ± 0.7 |
+| Spray-and-Wait | 0.353 ± 0.006 | 22,162 ± 308 | 14,354 | 10.6 ± 0.2 |
 
 ² Extra copies sent per delivered bundle.
 
-Paired differences in delivery ratio (same seed, same workload): PRoPHET − Epidemic **+0.088 ± 0.005**, Spray − Epidemic **+0.172 ± 0.008**, PRoPHET − Spray **−0.084 ± 0.004**. All are significant, and the ordering held in 10 of 10 seeds. The pattern (flooding collapses under limited buffers, bounded replication wins) is the one reported in the DTN routing literature.
+Paired differences in delivery ratio (same seed, same workload): PRoPHET − Epidemic **+0.147 ± 0.005**, Spray − Epidemic **+0.266 ± 0.006**, PRoPHET − Spray **−0.118 ± 0.006**. All are significant, and the ordering held in 10 of 10 seeds. The pattern (flooding collapses under limited buffers, bounded replication wins) is the one reported in the DTN routing literature.
 
 ## Five traces, five different answers
 
@@ -51,18 +51,18 @@ The same experiment on all five datasets (delivery ratio, mean ± 95% CI; 10 pai
 
 | Trace | Epidemic | PRoPHET | Spray-and-Wait | PRoPHET − Spray (paired) |
 |---|---|---|---|---|
-| Hypertext 2009 (conference) | 0.055 ± 0.002 | 0.143 ± 0.006 | **0.227 ± 0.009** | −0.084 ± 0.004 |
-| Hospital ward | 0.036 ± 0.003 | 0.119 ± 0.011 | **0.128 ± 0.012** | −0.009 ± 0.005 |
-| Office | 0.025 ± 0.002 | 0.021 ± 0.003 | **0.033 ± 0.004** | −0.012 ± 0.002 |
-| Primary school | 0.101 ± 0.013 | **0.151 ± 0.018** | 0.142 ± 0.023 | +0.009 ± 0.006 |
-| High school | 0.045 ± 0.004 | **0.137 ± 0.009** | 0.088 ± 0.008 | +0.049 ± 0.006 |
+| Hypertext 2009 (conference) | 0.087 ± 0.003 | 0.235 ± 0.005 | **0.353 ± 0.006** | −0.118 ± 0.006 |
+| Hospital ward | 0.053 ± 0.001 | 0.188 ± 0.007 | **0.195 ± 0.009** | −0.007 ± 0.006 |
+| Office | 0.038 ± 0.003 | 0.033 ± 0.003 | **0.051 ± 0.005** | −0.018 ± 0.003 |
+| Primary school | 0.158 ± 0.011 | **0.237 ± 0.011** | 0.222 ± 0.015 | +0.015 ± 0.008 |
+| High school | 0.069 ± 0.003 | **0.201 ± 0.007** | 0.130 ± 0.008 | +0.070 ± 0.006 |
 
 What this shows:
 
 * **No router wins everywhere.** Spray-and-Wait is best on the conference, hospital and office traces; PRoPHET is best on both schools. A single trace would have crowned the wrong router in two of the five settings.
-* **Statistical significance is not practical significance.** With paired seeds the confidence intervals are tight, so even a 0.009 gap (hospital, primary school) is detectable, but under about one percentage point it is negligible in practice. Treat those two as ties.
-* **Epidemic is never the best.** In the office trace it is almost level with PRoPHET (PRoPHET is even 0.004 lower).
-* **Plausible reasons (hypotheses, not tested here):** in the schools the same people meet again and again within classes, which gives PRoPHET's contact history something to learn; at the conference mixing is more uniform and Spray's fast, bounded spreading wins; the office trace is sparse over many days and PRoPHET forwards very little (about 800 transfers per run against about 7,900 for Spray).
+* **Statistical significance is not practical significance.** With paired seeds the confidence intervals are tight, so small gaps are detectable, but under about one percentage point they are negligible in practice. Treat the hospital trace (0.7 points) as a tie between PRoPHET and Spray-and-Wait; PRoPHET's lead at the primary school (1.5 points) is small.
+* **Epidemic is never the best.** In the office trace it is almost level with PRoPHET (PRoPHET is even 0.005 lower).
+* **Plausible reasons (hypotheses, not tested here):** in the schools the same people meet again and again within classes, which gives PRoPHET's contact history something to learn; at the conference mixing is more uniform and Spray's fast, bounded spreading wins; the office trace is sparse over many days and PRoPHET forwards very little (about 700 transfers per run against about 7,900 for Spray).
 
 Reproduce a row with, for example:
 
