@@ -1,0 +1,11 @@
+{
+  "_comment": "ILLUSTRATIVE Earth-Mars relay: node-0 a surface rover, node-1 a Mars orbiter, node-2 a ground station on Earth. The windows are made up to show the shape of such a plan; they are NOT computed from ephemerides. The one-way delay on the Mars-Earth leg is 720 s (12 minutes; the real light time varies between about 3 and 22 minutes). Use with: python run_simulation.py --nodes 3 --duration 86400 --message-rate 0.2 --contact-plan scenarios/deep_space_mars_example.json",
+  "contacts": [
+    {"node_a": "node-0", "node_b": "node-1", "start": 3000, "end": 3600, "bandwidth_bps": 256000, "delay_s": 0.001},
+    {"node_a": "node-1", "node_b": "node-2", "start": 7200, "end": 14400, "bandwidth_bps": 500000, "delay_s": 720},
+    {"node_a": "node-0", "node_b": "node-1", "start": 31000, "end": 31600, "bandwidth_bps": 256000, "delay_s": 0.001},
+    {"node_a": "node-1", "node_b": "node-2", "start": 36000, "end": 43200, "bandwidth_bps": 500000, "delay_s": 720},
+    {"node_a": "node-0", "node_b": "node-1", "start": 59000, "end": 59600, "bandwidth_bps": 256000, "delay_s": 0.001},
+    {"node_a": "node-1", "node_b": "node-2", "start": 64800, "end": 72000, "bandwidth_bps": 500000, "delay_s": 720}
+  ]
+}

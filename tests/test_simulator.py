@@ -561,3 +561,40 @@ def test_a_bundle_refused_by_policy_still_counts_as_delivered(tmp_path: Path) ->
     for bundle in engine._all_bundles.values():
         if bundle.delivered:
             assert bundle.policy_denied
+
+
+def test_the_mars_example_plan_loads_and_crosses_the_delay(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from run_simulation import main
+
+    plan = Path(__file__).resolve().parent.parent / "scenarios" / "deep_space_mars_example.json"
+    code = main(
+        [
+            "--nodes",
+            "3",
+            "--duration",
+            "86400",
+            "--message-rate",
+            "0.2",
+            "--contact-plan",
+            str(plan),
+            "--output",
+            str(tmp_path),
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Delivery ratio" in out
+    import json
+
+    results = json.loads(next(tmp_path.glob("results_*.json")).read_text())
+    assert results["delivered_bundles"] > 0
+    assert (
+        max(
+            e["event_data"]["latency"]
+            for e in results["event_log"]
+            if e["type"] == "BUNDLE_DELIVER"
+        )
+        >= 720
+    )

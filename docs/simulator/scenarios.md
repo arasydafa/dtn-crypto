@@ -1,41 +1,26 @@
 # Scenarios
 
-The simulator includes three pre-configured scenarios modeling real-world DTN deployments.
+The simulator includes three presets. They differ in bandwidth, link delay, contact rate, node roles and the CP-ABE policy. **None of them is a model of a real deployment**: contacts in all three are random (probabilistic), not scheduled, and the node counts below are the dashboard's defaults.
 
 ## Scenario Comparison
 
-| Scenario | Nodes | Bandwidth | Contact Pattern | Use Case |
-|---|---|---|---|---|
-| **Disaster** | 10 | 100,000 bps | Random mobility | Post-disaster mesh |
-| **Deep Space** | 8 | 1,000 bps | Scheduled orbital | Interplanetary comms |
-| **Military** | 12 | 50,000 bps | Formation-based | Tactical networks |
+| Scenario | Nodes | Bandwidth | One-way delay | Contacts | CP-ABE policy |
+|---|---|---|---|---|---|
+| **Disaster** | 10 | 100,000 bps | 0 | random | `role:receiver OR role:responder` |
+| **Deep Space** | 8 | 1,000 bps | 20 s | random, sparse | `role:receiver OR role:relay` |
+| **Military** | 12 | 50,000 bps | 0 | random | `role:receiver AND clearance:medium` |
 
 ## Disaster Recovery
 
-Simulates node failures, intermittent links, and priority message routing in environments where infrastructure is damaged or destroyed.
-
-- **Bandwidth**: 100,000 bps
-- **Contact pattern**: Random mobility-based
-- **Default router**: Epidemic (maximum delivery probability)
-- **Message rate**: High (1.0 msg/min)
+Intermittent links between responders, base stations and volunteers, with a moderate contact rate.
 
 ## Deep Space
 
-Models interplanetary communication with high delays (minutes to hours), rare contact opportunities between nodes, and critical data integrity requirements.
-
-- **Bandwidth**: 1,000 bps
-- **Contact pattern**: Scheduled orbital windows
-- **Default router**: PRoPHET (leverages predictable orbital patterns)
-- **Message rate**: Low (0.5 msg/min)
+Low bandwidth (1 kbps), a long link delay and sparse contacts between a ground station, orbiters and rovers. The 20 s delay is a stand-in: real one-way light time is about 1.3 s to the Moon and 3 to 22 minutes to Mars, and real contacts are scheduled by orbital geometry, which this preset does not model (there is no Contact Graph Routing either). For realistic delays, drive the simulator with a **contact plan** that sets `delay_s` per contact; `scenarios/deep_space_mars_example.json` is an illustrative Earth-Mars relay (made-up windows, a 12-minute delay on the Mars-Earth leg).
 
 ## Military Tactical
 
-Enforces CP-ABE policy-based access control with attribute-based decryption rights. Supports secure multi-hop routing in contested environments.
-
-- **Bandwidth**: 50,000 bps
-- **Contact pattern**: Formation-based with jamming
-- **Default router**: Spray-and-Wait (limits exposure)
-- **Message rate**: Medium (0.8 msg/min)
+Attribute-based access control: the policy needs a receiver with at least medium clearance, so some destinations cannot read what reaches them. Those bundles count as delivered and are reported separately as denied by policy. There is no jamming model; the attacker model (blackhole, tamper, forge, insider) is described in [Threat Model and Attacks](attacks.md).
 
 ## Contact plans and real traces
 
