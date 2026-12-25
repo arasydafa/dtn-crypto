@@ -2,7 +2,7 @@
 
 ## Overview
 
-Every DTN bundle in the simulator is encrypted in two layers and includes a SHA-256 integrity hash for end-to-end verification.
+Every DTN bundle in the simulator is encrypted in two layers, its header is bound to the ciphertext, and the source signs it, so forged or modified bundles are rejected at the destination.
 
 ## Bundle Structure
 
@@ -34,14 +34,19 @@ Every DTN bundle in the simulator is encrypted in two layers and includes a SHA-
 | `priority` | int | Priority level (0-3) |
 | `hop_count` | int | Current hop count |
 | `max_hop_count` | int | Maximum allowed hops |
-| `payload_hash` | string | SHA-256 hash of plaintext |
+| `payload_hash` | string | SHA-256 fingerprint of the *encrypted* payload (display only) |
 
-## SHA-256 Integrity
+## Authenticated Bundles
 
-Every bundle payload is hashed with SHA-256 before encryption. The hash travels with the bundle through untrusted relay nodes. At the destination, after decryption, the hash is recomputed and verified.
+Two mechanisms protect a bundle against relays and forgers:
+
+* **Header binding.** The immutable header (bundle id, source, destination, creation time, TTL, priority, hop limit) is the AES-GCM *associated data* of the outer layer. At the destination it is recomputed from the bundle's metadata, never read from the bundle, so changing any header field makes decryption fail. `hop_count` is excluded because every hop changes it. The `authenticated` flag is informational and is never trusted: flipping it does not skip the check.
+* **Source signature.** The source signs the header and a digest of the ciphertext with RSA-PSS. The destination verifies it with the source's public key, which stops anyone who merely knows the destination's public key from fabricating a bundle.
 
 ```python
-from dtn_crypto import BundleBuilder, BundleIntegrityError
+from dtn_crypto import BundleAuthenticationError, BundleBuilder, generate_rsa_keypair, Policy
+
+src_priv, src_pub = generate_rsa_keypair()
 
 bundle = builder.create_secure_bundle(
     payload=b"critical telemetry data",
@@ -49,17 +54,18 @@ bundle = builder.create_secure_bundle(
     destination="ground-station",
     dest_public_key=pub_key,
     policy=Policy("role:operator"),
+    source_private_key=src_priv,
 )
 
-# Hash is stored in metadata
-print(bundle.metadata.payload_hash)  # e.g. "a3f2..."
-
-# Decryption verifies integrity automatically
 try:
-    plaintext = bundle.decrypt_payload(priv_key, user_key, pp, cpabe)
-except BundleIntegrityError:
-    print("Payload was tampered with during transit!")
+    plaintext = bundle.decrypt_payload(priv_key, user_key, pp, cpabe, source_public_key=src_pub)
+except BundleAuthenticationError:
+    print("Forged, or modified in transit!")
 ```
+
+`source_public_key` is a required argument. Pass `None` only to skip source authentication on purpose.
+
+`payload_hash` is a SHA-256 fingerprint of the *encrypted* payload, useful for display and logs. It is not a security control, and it is deliberately not a hash of the plaintext: an unkeyed plaintext hash in clear metadata would let anyone holding the bundle confirm a guessed message.
 
 ## Priority Levels
 

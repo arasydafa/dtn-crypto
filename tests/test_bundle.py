@@ -16,10 +16,10 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from dtn_crypto.bundle import (
     BundleBuilder,
     BundleDecryptionError,
-    BundleIntegrityError,
     BundleMetadata,
     BundlePriority,
     SecureBundle,
+    payload_fingerprint,
 )
 from dtn_crypto.cpabe import (
     CPABEMasterKey,
@@ -202,7 +202,7 @@ class TestBundleBuilder:
             dest_public_key=pub,
             policy=policy,
         )
-        result = bundle.decrypt_payload(priv, user_key, pp, service)
+        result = bundle.decrypt_payload(priv, user_key, pp, service, source_public_key=None)
         assert result == plaintext
 
     def test_decrypt_with_wrong_rsa_key_fails(
@@ -224,7 +224,7 @@ class TestBundleBuilder:
             policy=Policy("role:receiver"),
         )
         with pytest.raises(BundleDecryptionError, match="RSA-AES decryption failed"):
-            bundle.decrypt_payload(wrong_priv, user_key, pp, service)
+            bundle.decrypt_payload(wrong_priv, user_key, pp, service, source_public_key=None)
 
     def test_decrypt_with_wrong_cpabe_attributes_fails(
         self,
@@ -245,7 +245,7 @@ class TestBundleBuilder:
             policy=Policy("role:receiver AND clearance:high"),
         )
         with pytest.raises(BundleDecryptionError, match="CP-ABE decryption failed"):
-            bundle.decrypt_payload(priv, user_key, pp, service)
+            bundle.decrypt_payload(priv, user_key, pp, service, source_public_key=None)
 
     def test_custom_bundle_id_and_time(
         self,
@@ -325,7 +325,7 @@ class TestBundleBuilder:
             dest_public_key=pub,
             policy=Policy("role:receiver"),
         )
-        result = bundle.decrypt_payload(priv, user_key, pp, service)
+        result = bundle.decrypt_payload(priv, user_key, pp, service, source_public_key=None)
         assert result == plaintext
 
 
@@ -356,7 +356,7 @@ class TestSecureBundleSerialization:
         restored_dict = json.loads(json_str)
         restored = SecureBundle.from_dict(restored_dict)
         # Verify decryptable
-        result = restored.decrypt_payload(priv, user_key, pp, service)
+        result = restored.decrypt_payload(priv, user_key, pp, service, source_public_key=None)
         assert result == plaintext
 
     def test_bundle_json_serializable(
@@ -380,97 +380,55 @@ class TestSecureBundleSerialization:
         assert len(json_str) > 0
 
 
-class TestSHA256Integrity:
-    """Tests for SHA-256 payload integrity validation (R1)."""
+class TestPayloadFingerprint:
+    """``payload_hash`` is a fingerprint of the *encrypted* payload, never of the plaintext."""
 
-    def test_payload_hash_set_on_creation(self, cpabe_system: tuple, node_keys: tuple) -> None:
-        """Verify that payload_hash is set after create_secure_bundle."""
+    def _bundle(self, cpabe_system: tuple, node_keys: tuple, payload: bytes) -> SecureBundle:
         service, _mk, pp = cpabe_system
-        _priv_key, pub_key = node_keys
-        builder = BundleBuilder(service, pp)
-        bundle = builder.create_secure_bundle(
-            payload=b"integrity test data",
+        _priv, pub = node_keys
+        return BundleBuilder(service, pp).create_secure_bundle(
+            payload=payload,
             source="src",
             destination="dst",
-            dest_public_key=pub_key,
+            dest_public_key=pub,
             policy=Policy("role:receiver"),
         )
-        assert bundle.metadata.payload_hash != ""
-        import hashlib
 
-        expected = hashlib.sha256(b"integrity test data").hexdigest()
-        assert bundle.metadata.payload_hash == expected
-
-    def test_decrypt_succeeds_with_valid_hash(self, cpabe_system: tuple, node_keys: tuple) -> None:
-        """Verify decrypt_payload succeeds when hash matches."""
-        service, mk, pp = cpabe_system
-        priv_key, pub_key = node_keys
-        user_key = service.keygen(mk, pp, ["role:receiver"])
-        builder = BundleBuilder(service, pp)
-        bundle = builder.create_secure_bundle(
-            payload=b"valid hash payload",
-            source="src",
-            destination="dst",
-            dest_public_key=pub_key,
-            policy=Policy("role:receiver"),
-        )
-        plaintext = bundle.decrypt_payload(priv_key, user_key, pp, service)
-        assert plaintext == b"valid hash payload"
-
-    def test_corrupted_hash_raises_integrity_error(
+    def test_hash_does_not_reveal_or_confirm_the_plaintext(
         self, cpabe_system: tuple, node_keys: tuple
     ) -> None:
-        """Verify that a corrupted hash raises BundleIntegrityError."""
-        service, mk, pp = cpabe_system
-        priv_key, pub_key = node_keys
-        user_key = service.keygen(mk, pp, ["role:receiver"])
-        builder = BundleBuilder(service, pp)
-        bundle = builder.create_secure_bundle(
-            payload=b"tamper test",
-            source="src",
-            destination="dst",
-            dest_public_key=pub_key,
-            policy=Policy("role:receiver"),
-        )
-        # Corrupt the hash
-        bundle.metadata.payload_hash = (
-            "0000000000000000000000000000000000000000000000000000000000000000"
-        )
-        with pytest.raises(BundleIntegrityError):
-            bundle.decrypt_payload(priv_key, user_key, pp, service)
+        """Regression: an unkeyed SHA-256 of the plaintext in clear metadata lets anyone who
+        holds the bundle confirm a guessed message."""
+        import hashlib
 
-    def test_empty_hash_skips_verification(self, cpabe_system: tuple, node_keys: tuple) -> None:
-        """Verify that an empty hash (legacy bundle) skips integrity check."""
+        bundle = self._bundle(cpabe_system, node_keys, b"integrity test data")
+        assert bundle.metadata.payload_hash != ""
+        assert bundle.metadata.payload_hash != hashlib.sha256(b"integrity test data").hexdigest()
+
+    def test_hash_fingerprints_the_ciphertext(self, cpabe_system: tuple, node_keys: tuple) -> None:
+        a = self._bundle(cpabe_system, node_keys, b"same message")
+        b = self._bundle(cpabe_system, node_keys, b"same message")
+        assert a.metadata.payload_hash == payload_fingerprint(a.encrypted_payload)
+        assert a.metadata.payload_hash != b.metadata.payload_hash, "fresh keys and nonces"
+
+    def test_decrypt_does_not_depend_on_the_fingerprint(
+        self, cpabe_system: tuple, node_keys: tuple
+    ) -> None:
+        """Integrity comes from AES-GCM and the signature; the fingerprint is for display."""
         service, mk, pp = cpabe_system
-        priv_key, pub_key = node_keys
+        priv, _pub = node_keys
         user_key = service.keygen(mk, pp, ["role:receiver"])
-        builder = BundleBuilder(service, pp)
-        bundle = builder.create_secure_bundle(
-            payload=b"legacy bundle",
-            source="src",
-            destination="dst",
-            dest_public_key=pub_key,
-            policy=Policy("role:receiver"),
-        )
-        # Clear the hash to simulate a legacy bundle without hash
-        bundle.metadata.payload_hash = ""
-        plaintext = bundle.decrypt_payload(priv_key, user_key, pp, service)
-        assert plaintext == b"legacy bundle"
+        bundle = self._bundle(cpabe_system, node_keys, b"valid hash payload")
+        for value in ("", "0" * 64):
+            bundle.metadata.payload_hash = value
+            assert (
+                bundle.decrypt_payload(priv, user_key, pp, service, source_public_key=None)
+                == b"valid hash payload"
+            )
 
     def test_payload_hash_preserved_in_serialization(
         self, cpabe_system: tuple, node_keys: tuple
     ) -> None:
-        """Verify payload_hash survives dict roundtrip."""
-        service, _mk, pp = cpabe_system
-        _priv_key, pub_key = node_keys
-        builder = BundleBuilder(service, pp)
-        bundle = builder.create_secure_bundle(
-            payload=b"serialization test",
-            source="src",
-            destination="dst",
-            dest_public_key=pub_key,
-            policy=Policy("role:receiver"),
-        )
-        d = bundle.to_dict()
-        restored = SecureBundle.from_dict(d)
+        bundle = self._bundle(cpabe_system, node_keys, b"serialization test")
+        restored = SecureBundle.from_dict(bundle.to_dict())
         assert restored.metadata.payload_hash == bundle.metadata.payload_hash

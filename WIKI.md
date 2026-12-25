@@ -35,7 +35,7 @@ Delay-Tolerant Networking (DTN) is a network architecture designed for environme
 
 This project provides:
 
-- **dtn_crypto**: A Python library implementing dual-layer encryption for DTN bundles (RSA-AES for confidentiality + CP-ABE for attribute-based access control), with SHA-256 end-to-end integrity verification.
+- **dtn_crypto**: A Python library implementing dual-layer encryption for DTN bundles (RSA-AES for confidentiality + CP-ABE for attribute-based access control), with authenticated bundles (header bound to the ciphertext and a source signature).
 - **simulator**: A discrete-event network simulator with three routing algorithms (Epidemic, PRoPHET, Spray-and-Wait), configurable scenarios, transmission timing, and PCAP output.
 - **api**: A FastAPI backend providing REST and WebSocket APIs for running simulations from a web browser.
 - **frontend**: A React + TypeScript single-page application with D3.js network visualization and Chart.js metrics dashboards.
@@ -43,7 +43,7 @@ This project provides:
 ### Design Principles
 
 - **Layered security**: Two independent encryption layers ensure both confidentiality (RSA-AES) and fine-grained access control (CP-ABE).
-- **End-to-end integrity**: SHA-256 hashing on plaintext before encryption proves payload integrity through untrusted relay nodes.
+- **Authenticated bundles**: AES-GCM binds the immutable header to the ciphertext and the source signs the bundle, so relay nodes cannot modify or forge bundles without the destination noticing.
 - **Realistic simulation**: Bandwidth-based transmission timing, configurable contact patterns, and real crypto operations (not mocked).
 - **Single-command deployment**: `uvicorn api.app:app` serves both the API and the built React frontend.
 
@@ -98,7 +98,7 @@ Every DTN bundle payload is protected by two independent encryption layers:
 Plaintext Payload
        |
        v
-  [SHA-256 hash computed and stored in metadata]
+  [SHA-256 fingerprint of the ciphertext stored in metadata, display only]
        |
        v
   Layer 1: CP-ABE Encryption
@@ -191,11 +191,12 @@ bundle = builder.create_secure_bundle(
     priority=BundlePriority.CRITICAL,
 )
 
-# SHA-256 hash is automatically computed and stored
+# A SHA-256 fingerprint of the encrypted payload is stored for display
 print(bundle.metadata.payload_hash)
 
-# Decrypt at destination
-plaintext = bundle.decrypt_payload(priv_key, user_key, pp, cpabe)
+# Decrypt at destination (source_public_key verifies the source's signature;
+# pass None only to skip source authentication on purpose)
+plaintext = bundle.decrypt_payload(priv_key, user_key, pp, cpabe, source_public_key=src_pub)
 ```
 
 ---
@@ -223,7 +224,7 @@ The simulation engine uses a priority queue (heapq) to process events in chronol
 | `BUNDLE_DELIVER` | Bundle reaches destination | `node_to`, `bundle_id`, `latency` |
 | `BUNDLE_EXPIRE` | Bundle TTL expired | `bundle_id` |
 | `BUNDLE_DROPPED` | Bundle dropped (buffer full/hop limit) | `bundle_id` |
-| `INTEGRITY_FAIL` | SHA-256 hash mismatch at destination | `bundle_id` |
+| `INTEGRITY_FAIL` | Forged or modified bundle rejected at the destination (signature or AES-GCM authentication failed) | `bundle_id` |
 
 ### Simulation Flow
 
@@ -236,7 +237,7 @@ The simulation engine uses a priority queue (heapq) to process events in chronol
    b. On CONTACT_START: routing algorithm selects bundles to forward
    c. On transfer: encrypt payload (real RSA-AES + CP-ABE)
    d. Compute transmission time based on payload size and bandwidth
-   e. On delivery: decrypt and verify SHA-256 integrity
+   e. On delivery: verify the source signature, then decrypt
    f. Collect metrics
 5. Output final metrics (JSON, CSV, or API response)
 ```
@@ -290,47 +291,47 @@ Controlled replication with a fixed number of bundle copies.
 
 ### How It Works
 
-SHA-256 integrity verification proves that a bundle's payload was not tampered with during transit through untrusted relay nodes.
+Two mechanisms let the destination detect a bundle that was modified or forged on the way:
 
 ```
 Source Node:
-  1. Compute SHA-256 hash of plaintext payload
-  2. Store hash in BundleMetadata.payload_hash
-  3. Encrypt payload (CP-ABE + RSA-AES)
-  4. Transmit encrypted bundle + metadata (including hash)
+  1. Encrypt payload (CP-ABE inner layer, then RSA-AES outer layer)
+     with the immutable header as AES-GCM associated data
+  2. Sign the header and the ciphertext digest (RSA-PSS)
+  3. Transmit the encrypted bundle + metadata + signature
 
 Relay Nodes:
-  - Forward encrypted bundle without modification
-  - Cannot read or verify payload (don't have keys)
-  - Hash is visible in metadata but payload is encrypted
+  - Forward the encrypted bundle (they cannot read it)
+  - Any change to the ciphertext or the header breaks the signature and the GCM tag
 
 Destination Node:
-  1. Decrypt outer layer (RSA-AES)
-  2. Decrypt inner layer (CP-ABE)
-  3. Compute SHA-256 hash of decrypted plaintext
-  4. Compare with stored hash from metadata
-  5. If mismatch: raise BundleIntegrityError
+  1. Verify the source's signature
+  2. Recompute the header from the metadata and decrypt the outer layer (RSA-AES)
+  3. Decrypt the inner layer (CP-ABE)
+  4. On any authentication failure: raise BundleAuthenticationError
 ```
+
+`payload_hash` in the metadata is only a SHA-256 fingerprint of the *encrypted* payload, for display. It is not a hash of the plaintext (that would let anyone confirm a guessed message) and not a security control.
 
 ### Error Handling
 
 ```python
-from dtn_crypto import BundleIntegrityError
+from dtn_crypto import BundleAuthenticationError, BundleDecryptionError
 
 try:
-    plaintext = bundle.decrypt_payload(priv_key, user_key, pp, cpabe)
-except BundleIntegrityError as e:
-    # Payload was modified during transit
-    print(f"Integrity check failed: {e}")
+    plaintext = bundle.decrypt_payload(priv_key, user_key, pp, cpabe, source_public_key=src_pub)
+except BundleAuthenticationError as e:
+    # Forged, or its header or ciphertext was modified in transit
+    print(f"Authentication failed: {e}")
 except BundleDecryptionError as e:
-    # Decryption failed (wrong keys, corrupted ciphertext)
+    # Decryption failed (wrong keys, or the policy is not satisfied)
     print(f"Decryption failed: {e}")
 ```
 
 ### Metrics
 
 The simulator tracks integrity failures:
-- `integrity_failures`: Count of bundles that failed hash verification
+- `integrity_failures`: Count of bundles that failed authentication (forged or modified)
 - Displayed in the web dashboard metrics panel
 - Included in JSON/CSV export
 
@@ -848,7 +849,7 @@ The `FINAL_RESULT` WebSocket message now includes additional data:
       "transmission_time_ms": 163.8,
       "plaintext_preview": "Hello DTN!",
       "encrypted_preview": "gAAAAABk...",
-      "payload_hash": "a3f2c8...",
+      "payload_hash": "a3f2c8...",  // fingerprint of the encrypted payload
       "cpabe_policy": "role:receiver",
       "integrity_verified": true
     }

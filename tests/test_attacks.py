@@ -15,8 +15,8 @@ from unittest import mock
 
 import pytest
 
+from dtn_crypto.bundle import SecureBundle
 from simulator.attacks import ATTACKS, assign_attackers
-from simulator.crypto_layer import CryptoLayer
 from simulator.engine import SimulationEngine
 from tests.test_simulator import _plan_engine
 
@@ -162,12 +162,7 @@ def test_forged_bundles_are_rejected(tmp_path: Path) -> None:
 
 def test_forgery_succeeds_without_signature_verification(tmp_path: Path) -> None:
     """Control experiment: the signature check is what stops forgery."""
-    original = CryptoLayer.decrypt_bundle
-
-    def without_verification(self, bundle, dest_node, source_node=None):  # type: ignore[no-untyped-def]
-        return original(self, bundle, dest_node, None)
-
-    with mock.patch.object(CryptoLayer, "decrypt_bundle", without_verification):
+    with mock.patch.object(SecureBundle, "verify_signature", lambda self, key: True):
         engine = run(tmp_path, {"node-1": "forge"})
     assert stats(engine).get("forged_accepted", 0) > 0
 
@@ -310,3 +305,12 @@ def test_refused_bundles_are_remembered_per_sender(tmp_path: Path) -> None:
     engine = run(tmp_path, {"node-1": "forge"})
     refused = {r for n in engine.nodes.values() for r in n.refuses}
     assert refused and all(bundle_id in engine._attack_bundles for bundle_id, _ in refused)
+
+
+def test_a_bundle_naming_an_unknown_source_is_refused(tmp_path: Path) -> None:
+    """Regression: with no source node to verify against, decryption used to go ahead unverified."""
+    engine = run(tmp_path)
+    bundle = next(b for b in engine._all_bundles.values() if b.encrypted_payload is not None)
+    dest = engine.nodes[bundle.destination]
+    assert engine._crypto.decrypt_bundle(bundle, dest, None) is None
+    assert bundle.decrypt_failure == "authentication_fail"

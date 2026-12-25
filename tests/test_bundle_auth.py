@@ -179,16 +179,46 @@ def test_serialization_preserves_authentication(world) -> None:  # type: ignore[
     assert open_(world, restored) == b"authentic payload"
 
 
-def test_legacy_bundles_without_header_binding_still_decrypt(world) -> None:  # type: ignore[no-untyped-def]
-    """Bundles created before header authentication (no AAD) remain readable."""
+def test_bundles_without_header_binding_are_rejected(world) -> None:  # type: ignore[no-untyped-def]
+    """A bundle whose ciphertext does not bind its header is not accepted, flag or no flag."""
     import json
 
     modern = make(world)
     ct = world["service"].encrypt(b"legacy", world["pp"], Policy("role:receiver"))
     hybrid = hybrid_encrypt(json.dumps(ct.to_dict()).encode(), world["dst_pub"])
-    legacy_meta = dataclasses.replace(modern.metadata, authenticated=False, payload_hash="")
+    legacy_meta = dataclasses.replace(modern.metadata, authenticated=False)
     legacy = SecureBundle(metadata=legacy_meta, encrypted_payload=hybrid.to_dict())
-    assert open_(world, legacy, verify=False) == b"legacy"
+    with pytest.raises(BundleAuthenticationError):
+        open_(world, legacy, verify=False)
+
+
+def test_flipping_the_authenticated_flag_does_not_downgrade(world) -> None:  # type: ignore[no-untyped-def]
+    """Regression: with the flag off the AAD check was skipped, so a relay could edit the
+    header (source, ttl, ...) of a bundle and the destination still accepted it."""
+    bundle = make(world)
+    forged = copy.deepcopy(bundle.to_dict())
+    forged["metadata"]["authenticated"] = False
+    forged["metadata"]["source"] = "mallory"
+    forged["metadata"]["ttl"] = 999999
+    with pytest.raises(BundleAuthenticationError):
+        open_(world, SecureBundle.from_dict(forged), verify=False)
+
+
+def test_a_stored_aad_is_never_trusted(world) -> None:  # type: ignore[no-untyped-def]
+    """The AAD travelling inside the ciphertext dict must not replace the recomputed header."""
+    bundle = make(world)
+    forged = copy.deepcopy(bundle.to_dict())
+    forged["metadata"]["source"] = "mallory"
+    forged["encrypted_payload"]["aad"] = bundle.metadata.header_bytes().hex()
+    with pytest.raises(BundleAuthenticationError):
+        open_(world, SecureBundle.from_dict(forged), verify=False)
+
+
+def test_omitting_the_source_key_is_an_error_not_a_silent_skip(world) -> None:  # type: ignore[no-untyped-def]
+    """Verification is the default: skipping it must be spelled out as source_public_key=None."""
+    bundle = make(world)
+    with pytest.raises(TypeError, match="source_public_key"):
+        bundle.decrypt_payload(world["dst_priv"], world["key"], world["pp"], world["service"])
 
 
 def test_unauthenticated_metadata_roundtrips_as_false() -> None:

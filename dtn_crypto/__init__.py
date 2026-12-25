@@ -32,6 +32,7 @@ Example:
 __version__ = "0.1.0"
 
 from .bundle import (
+    BundleAuthenticationError,
     BundleBuilder,
     BundleDecryptionError,
     BundleIntegrityError,
@@ -70,6 +71,7 @@ from .utils import (
 )
 
 __all__ = [
+    "BundleAuthenticationError",
     "BundleBuilder",
     "BundleDecryptionError",
     "BundleIntegrityError",
