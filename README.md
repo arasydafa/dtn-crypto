@@ -383,7 +383,7 @@ python run_simulation.py --compare --runs 10 --scenario disaster --nodes 20 --du
 #        results/batch_disaster_summary.csv (mean, std, CI per metric)
 ```
 
-Reported metrics: delivery ratio, average latency, drop rate, transfers, overhead ratio (extra copies per delivered bundle), and encrypt/decrypt time.
+Reported metrics: delivery ratio (a bundle counts as delivered when it reaches its destination; ones the destination's CP-ABE policy then refuses to open are also reported as `policy_denied_bundles`, with a separate `readable_ratio`), average latency, drop rate, transfers, overhead ratio (extra copies per delivered bundle), and encrypt/decrypt time.
 
 ### Link Model and Contact Plans
 
