@@ -98,6 +98,12 @@ export interface MetricsResponse {
     /** Delivery ratio as a fraction (0.0-1.0). Calculated as `delivered_bundles / total_bundles`. */
     delivery_ratio: number;
 
+    /** Delivered bundles whose content the destination's CP-ABE attributes could not read. */
+    policy_denied_bundles?: number;
+
+    /** Fraction of bundles delivered and readable by their destination (0.0-1.0). */
+    readable_ratio?: number;
+
     /** Average end-to-end latency in seconds for delivered bundles. */
     avg_latency_seconds: number;
 

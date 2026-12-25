@@ -533,3 +533,31 @@ def test_bundle_outcomes_are_mutually_exclusive(tmp_path: Path) -> None:
     assert 0.0 <= metrics.bundle_drop_rate <= 1.0
     for bundle in engine._all_bundles.values():
         assert sum([bundle.delivered, bundle.dropped, bundle.expired]) <= 1, bundle.bundle_id
+
+
+def test_a_bundle_refused_by_policy_still_counts_as_delivered(tmp_path: Path) -> None:
+    """Regression: the network delivered it; the access policy only withheld the content.
+
+    Counting policy refusals as routing failures depressed every delivery ratio
+    (13 of 63 military and 10 of 63 disaster bundles in the default presets).
+    """
+    plan = [
+        {"node_a": "node-0", "node_b": "node-1", "start": 10 + 60 * k, "end": 40 + 60 * k}
+        for k in range(8)
+    ] + [
+        {"node_a": "node-1", "node_b": "node-2", "start": 40 + 60 * k, "end": 70 + 60 * k}
+        for k in range(8)
+    ]
+    engine = _plan_engine(tmp_path, plan, nodes=3, message_rate=6.0, params={"max_hop_count": 8})
+    # Nobody satisfies the policy, so no destination can read what it receives.
+    engine._config["default_policy"] = "role:admin"
+    engine._config["node_attributes"] = {"x": ["role:node"]}
+    metrics = engine.run()
+    assert metrics.delivered_bundles > 0, "bundles reached their destinations"
+    assert metrics.policy_denied_bundles == metrics.delivered_bundles
+    assert metrics.delivery_ratio > 0
+    assert metrics.readable_ratio == 0.0
+    assert metrics.latencies, "a denied delivery still has a latency"
+    for bundle in engine._all_bundles.values():
+        if bundle.delivered:
+            assert bundle.policy_denied

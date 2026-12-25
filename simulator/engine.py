@@ -805,6 +805,7 @@ class SimulationEngine:
         if bundle.delivered:
             return
 
+        denied = False
         if self._crypto is not None and bundle.encrypted_payload is not None:
             plaintext = self._crypto.decrypt_bundle(
                 bundle, dest_node, self.nodes.get(bundle.source)
@@ -878,17 +879,23 @@ class SimulationEngine:
                             cpabe_backend=self._cpabe_backend,
                             bytes=len(stolen),
                         )
-                return
+                if reason != "policy_mismatch":
+                    return
+                # The bundle reached its destination and is authentic; only the access
+                # policy withholds its content. The network delivered it, so it counts
+                # as delivered (and is reported separately as denied).
+                denied = True
 
-            if bundle.bundle_id in self._attack_bundles:
+            if not denied and bundle.bundle_id in self._attack_bundles:
                 # A forgery passed verification: must never happen.
                 self._attack_event("forged_accepted", "", dest_node.node_id, bundle.bundle_id)
                 dest_node.remove_bundle(bundle.bundle_id)
                 return
-            if bundle.tampered_by:
+            if not denied and bundle.tampered_by:
                 self._metrics.attack_stats["tamper_undetected"] += 1
 
         bundle.delivered = True
+        bundle.policy_denied = denied
         bundle.delivery_time = self.current_time
         dest_node.delivered_count += 1
         # The destination consumes the bundle: free the buffer slot, and
@@ -905,6 +912,7 @@ class SimulationEngine:
             master.hop_count = bundle.hop_count
             master.transmission_time_ms = bundle.transmission_time_ms
             master.integrity_verified = bundle.integrity_verified
+            master.policy_denied = denied
             master.hop_history = list(bundle.hop_history)
 
         latency = round(self.current_time - bundle.creation_time, 3)
@@ -924,6 +932,7 @@ class SimulationEngine:
                 "transmission_time_ms": round(bundle.transmission_time_ms, 3),
                 "integrity_verified": bundle.integrity_verified,
                 "payload_hash": bundle.payload_hash,
+                "readable": not denied,
             },
         }
         self._metrics.log_event(
@@ -1054,6 +1063,11 @@ class SimulationEngine:
         self._print(f"  Bundles created:    {metrics.total_bundles}")
         self._print(f"  Bundles delivered:  {metrics.delivered_bundles}")
         self._print(f"  Delivery ratio:     {metrics.delivery_ratio:.2%}")
+        if metrics.policy_denied_bundles:
+            self._print(
+                f"  Denied by policy:   {metrics.policy_denied_bundles} of the delivered bundles"
+                f" (readable: {metrics.readable_ratio:.2%})"
+            )
         self._print(f"  Avg latency:        {metrics.avg_latency_seconds:.1f}s")
         self._print(f"  Bundle drop rate:   {metrics.bundle_drop_rate:.2%}")
         self._print(f"  Avg encrypt time:   {metrics.avg_encrypt_overhead_ms:.2f}ms")

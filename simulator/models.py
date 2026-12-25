@@ -119,6 +119,8 @@ class SimBundle:
         signature: Source's RSA-PSS signature over header and ciphertext.
         authenticated: Whether the immutable header is bound to the ciphertext.
         decrypt_failure: Why the last decryption attempt failed (see CryptoLayer).
+        policy_denied: The bundle reached its destination but the CP-ABE policy withheld
+            its content (a network delivery, not a readable one).
     """
 
     bundle_id: str = ""
@@ -148,6 +150,7 @@ class SimBundle:
     authenticated: bool = False
     tampered_by: str | None = None
     decrypt_failure: str | None = None
+    policy_denied: bool = False
 
     def __post_init__(self) -> None:
         """Generate bundle_id if not provided."""
