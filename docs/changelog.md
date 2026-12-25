@@ -33,6 +33,7 @@ All notable changes to the DTN Crypto Simulator project.
 - CP-ABE is documented as a simulation-only stand-in
 
 ### Fixed
+- Housekeeping: GitHub URLs pointed at the wrong organisation; test counts and the project tree in the docs were stale; coverage and the 80% gate now cover `simulator/` and `api/` as well as `dtn_crypto/`; removed an unused root `index.html` (a 976-line page that loaded scripts from a CDN) and unused Vite template assets
 - **Header authentication could be downgraded** through the library: `decrypt_payload` skipped the AES-GCM header binding whenever the bundle's own `authenticated` flag said so, so a relay could flip the flag and edit the source or TTL. The header is now always recomputed and bound, and the flag is never trusted. Bundles created without header binding are rejected
 - `decrypt_payload` now **requires** `source_public_key` (pass `None` to skip source authentication on purpose); omitting it raises `TypeError` instead of silently skipping the signature check. In the simulator, a bundle naming an unknown source is refused instead of decrypted unverified
 - `payload_hash` was an unkeyed SHA-256 of the **plaintext** in clear metadata, which let anyone confirm a guessed message. It is now a fingerprint of the encrypted payload (display only); integrity comes from AES-GCM and the signature

@@ -1,8 +1,8 @@
 site_name: DTN Crypto Simulator
 site_description: Hybrid RSA-AES + CP-ABE encryption library, DTN network simulator, and web-based visualization for Delay-Tolerant Networks.
 site_author: Arasy Dafa Sulistya Kurniawan
-repo_url: https://github.com/dtn-crypto/dtn-crypto
-repo_name: dtn-crypto/dtn-crypto
+repo_url: https://github.com/arasydafa/dtn-crypto
+repo_name: arasydafa/dtn-crypto
 
 theme:
   name: material

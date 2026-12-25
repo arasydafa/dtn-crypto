@@ -71,7 +71,7 @@ dtn-crypto grew out of the author's D4 (applied bachelor's) final project, *Impl
 - **DTN bundle wrapping** -- Two-layer encryption in a serializable bundle format
 - **Full key lifecycle** -- Generation, serialization (PEM), and deserialization
 - **Authenticated bundles** -- The immutable header is bound to the ciphertext (AES-GCM associated data) and the source signs the bundle (RSA-PSS); forged or modified bundles are rejected at the destination
-- **Type-safe** -- Complete type annotations on every function
+- **Typed** -- Type annotations on every function
 - **Minimal dependencies** -- Only `cryptography` for production use
 
 ### Simulator
@@ -581,10 +581,11 @@ uv run pytest tests/test_api.py -v
 uv run ruff check api/ simulator/ dtn_crypto/
 ```
 
-### Test Coverage (129 tests)
+### Test Coverage
 
-| Module | Tests | Coverage |
-|---|---|---|
+The suite covers the cryptography library, the simulator and the API; coverage is measured over `dtn_crypto`, `simulator` and `api` with an 80% gate (about 92% at the time of writing). Run `pytest --collect-only -q` for the current number of tests. Tests that need the real SocioPatterns datasets are skipped unless you have fetched them (`python scripts/fetch_real_traces.py`).
+
+---|---|---|
 | `dtn_crypto` | 60 | RSA-AES, CP-ABE, bundles, SHA-256 integrity |
 | `simulator/pcap_logger` | 19 | PCAP + BPv7 encoding |
 | `api/` | 23 | REST + WebSocket + payload/integrity |
@@ -600,14 +601,18 @@ dtn-crypto/
 |   +-- __init__.py          # Public API
 |   +-- utils.py             # Key generation, PEM serialization
 |   +-- rsa_aes.py           # RSA-OAEP + AES-256-GCM hybrid encryption
-|   +-- cpabe.py             # CP-ABE with PolicyAttributeMatcher
-|   +-- bundle.py            # Dual-layer encrypted DTN bundles
+|   +-- cpabe.py             # CP-ABE: policy parser, simulated backend, backend selection
+|   +-- cpabe_bsw07.py       # Real BSW07 CP-ABE (BLS12-381 / BN254, via py_ecc)
+|   +-- bundle.py            # Dual-layer encrypted, authenticated DTN bundles
 +-- simulator/               # DTN network simulator
 |   +-- models.py            # Node, SimBundle, ContactEvent, SimEvent
 |   +-- engine.py            # Discrete-event simulation engine
-|   +-- crypto_layer.py      # Crypto integration + integrity tracking
+|   +-- crypto_layer.py      # Crypto integration (sign, encrypt, verify, decrypt)
+|   +-- attacks.py           # Attacker model (blackhole, tamper, forge, insider)
+|   +-- batch.py             # Repeated runs, confidence intervals, paired seeds
+|   +-- traces.py            # Contact-trace import (ONE, CSV, table, snapshots)
 |   +-- metrics.py           # Metrics collection + JSON/CSV export
-|   +-- scenarios.py         # 3 preset scenarios + bandwidth params
+|   +-- scenarios.py         # Preset scenarios, contact plans
 |   +-- pcap_logger.py       # BPv7 PCAP writer for Wireshark
 |   +-- routers/
 |       +-- base.py          # Abstract router interface
@@ -619,44 +624,35 @@ dtn-crypto/
 |   +-- router.py            # Route definitions (REST + WebSocket)
 |   +-- simulator.py         # Async simulation wrapper
 |   +-- schemas.py           # Pydantic request/response models
+|   +-- config.py            # Limits and settings
 |   +-- scenarios.py         # Scenario info wrapper
 +-- frontend/                # React + TypeScript SPA (Vite)
 |   +-- src/
-|   |   +-- App.tsx          # Main app (grid layout, graph state)
-|   |   +-- App.css          # Purple/teal theme, responsive breakpoints
+|   |   +-- App.tsx          # Main app (layout, graph state)
 |   |   +-- types/index.ts   # TypeScript interfaces
 |   |   +-- api/client.ts    # REST + WebSocket client
-|   |   +-- hooks/
-|   |   |   +-- useSimulation.ts  # State, WS/REST, export
-|   |   +-- components/
-|   |       +-- Sidebar.tsx           # Controls, scenarios, bundle list
-|   |       +-- NetworkGraph.tsx      # D3.js graph (4 layouts, click, path highlight)
-|   |       +-- MetricsPanel.tsx      # Charts container
-|   |       +-- NodeInspectorModal.tsx # Node detail popup (3 tabs)
-|   |       +-- InspectorPanel.tsx    # Bundle inspector
-|   |       +-- EventLog.tsx          # Event log with type filters
-|   |       +-- NetworkStats.tsx      # Research stats panel
-|   |       +-- charts/
-|   |           +-- LatencyChart.tsx   # Line chart with tooltips
-|   |           +-- CryptoChart.tsx    # Bar chart (encrypt/decrypt/transmit)
-|   |           +-- StatusChart.tsx    # Doughnut chart (bundle status)
-|   |           +-- HopDistributionChart.tsx  # Hop count histogram
+|   |   +-- hooks/           # useSimulation (state, WS/REST), useReplay (replay bar)
+|   |   +-- components/      # Sidebar, NetworkGraph, MetricsPanel, NodeInspector,
+|   |   |                    # BundleInspector, ReplayBar, SummaryBar, EventLog, ...
+|   |   +-- components/charts/  # Delivery gauge, latency, crypto, status, hop charts
+|   |   +-- __tests__/       # Vitest unit tests
 |   +-- dist/                # Built output (served by FastAPI)
 |   +-- package.json
 |   +-- vite.config.ts
-+-- tests/                   # Test suite (129 tests)
-|   +-- test_rsa_aes.py
-|   +-- test_cpabe.py
-|   +-- test_bundle.py
-|   +-- test_pcap.py
-|   +-- test_api.py
++-- tests/                   # pytest suite (run `pytest --collect-only -q` for the count)
+|   +-- test_rsa_aes.py, test_cpabe.py, test_cpabe_bsw07.py   # crypto
+|   +-- test_bundle.py, test_bundle_auth.py                   # bundles, signatures
+|   +-- test_simulator.py, test_attacks.py, test_batch.py     # simulator
+|   +-- test_traces.py, test_real_traces.py                   # trace import (real data optional)
+|   +-- test_engine_integrity.py, test_pcap.py, test_api.py
++-- scripts/fetch_real_traces.py   # Downloads the SocioPatterns datasets into data/
++-- scenarios/               # Example scenario, contact plan and trace files
++-- docs/                    # MkDocs site
 +-- run_simulation.py        # CLI entry point
-+-- pyproject.toml           # Hatchling build, UV dependencies
++-- pyproject.toml           # Hatchling build
 +-- Dockerfile               # Multi-stage production build
 +-- docker-compose.yml       # Production + dev services
 +-- uv.lock                  # Dependency lockfile
-+-- .gitignore
-+-- .dockerignore
 ```
 
 ---
