@@ -151,6 +151,7 @@ def run_batch(
     cpabe_backend: str = "simulated",
     attack: str | None = None,
     attacker_fraction: float = 0.2,
+    router_params: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, list[SimulationMetrics]]:
     """Run every router on every seed.
 
@@ -166,6 +167,8 @@ def run_batch(
         cpabe_backend: ``"simulated"`` or ``"bsw07"`` (real, slow).
         attack: Optional attack name (see :mod:`simulator.attacks`).
         attacker_fraction: Fraction of compromised nodes when ``attack`` is set.
+        router_params: Optional per-router constructor options, e.g.
+            ``{"prophet": {"aging_interval": 600.0}}``.
 
     Returns:
         Mapping router name -> list of metrics, one per seed (in seed order).
@@ -178,7 +181,7 @@ def run_batch(
         for seed in seed_list:
             for name in routers:
                 engine = SimulationEngine(
-                    router=create_router(name),
+                    router=create_router(name, **(router_params or {}).get(name, {})),
                     num_nodes=nodes,
                     duration=duration,
                     scenario=scenario,

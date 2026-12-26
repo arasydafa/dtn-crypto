@@ -20,8 +20,10 @@ from dtn_crypto.bundle import (
     BundleAuthenticationError,
     BundleBuilder,
     BundleIntegrityError,
+    BundleMetadata,
     BundlePolicyError,
     BundlePriority,
+    SecureBundle,
 )
 from dtn_crypto.cpabe import (
     CPABEBackend,
@@ -168,6 +170,34 @@ class CryptoLayer:
         elapsed_ms = (time.perf_counter() - start) * 1000
         bundle.encrypt_time_ms = elapsed_ms
 
+    @staticmethod
+    def _secure_bundle(bundle: SimBundle) -> SecureBundle:
+        """Rebuild the library-level SecureBundle that a simulation bundle stands for."""
+        metadata = BundleMetadata(
+            bundle_id=bundle.bundle_id,
+            source=bundle.source,
+            destination=bundle.destination,
+            creation_time=bundle.creation_time,
+            ttl=bundle.ttl,
+            priority=BundlePriority(bundle.priority),
+            max_hop_count=bundle.max_hop_count,
+            is_encrypted=True,
+            crypto_layers=["cpabe", "rsa_aes"],
+            payload_hash=bundle.payload_hash,
+            authenticated=bundle.authenticated,
+        )
+        assert bundle.encrypted_payload is not None
+        return SecureBundle(
+            metadata=metadata,
+            encrypted_payload=bundle.encrypted_payload,
+            cpabe_policy=bundle.cpabe_policy,
+            signature=bundle.signature,
+        )
+
+    def wire_size(self, bundle: SimBundle) -> int:
+        """Bytes an encrypted bundle occupies on a link (see ``SecureBundle.wire_size``)."""
+        return self._secure_bundle(bundle).wire_size()
+
     def decrypt_bundle(
         self,
         bundle: SimBundle,
@@ -215,28 +245,7 @@ class CryptoLayer:
         start = time.perf_counter()
 
         try:
-            # Reconstruct SecureBundle for decryption
-            from dtn_crypto.bundle import BundleMetadata, SecureBundle
-
-            metadata = BundleMetadata(
-                bundle_id=bundle.bundle_id,
-                source=bundle.source,
-                destination=bundle.destination,
-                creation_time=bundle.creation_time,
-                ttl=bundle.ttl,
-                priority=BundlePriority(bundle.priority),
-                max_hop_count=bundle.max_hop_count,
-                is_encrypted=True,
-                crypto_layers=["cpabe", "rsa_aes"],
-                payload_hash=bundle.payload_hash,
-                authenticated=bundle.authenticated,
-            )
-            secure_bundle = SecureBundle(
-                metadata=metadata,
-                encrypted_payload=bundle.encrypted_payload,
-                cpabe_policy=bundle.cpabe_policy,
-                signature=bundle.signature,
-            )
+            secure_bundle = self._secure_bundle(bundle)
             plaintext = secure_bundle.decrypt_payload(
                 dest_node.rsa_private_key,
                 dest_node.cpabe_user_key,

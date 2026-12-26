@@ -51,6 +51,8 @@ class SimulationMetrics:
         duration: Simulation duration in seconds.
         num_nodes: Number of nodes in the simulation.
         total_transfers: Total bundle transfers between nodes.
+        cpabe_backend: Which CP-ABE backend produced the run: ``simulated`` (a research
+            stand-in, NOT secure), ``bsw07`` or ``bsw07-bn254`` (real), or ``none``.
     """
 
     total_bundles: int = 0
@@ -60,6 +62,7 @@ class SimulationMetrics:
     delivery_ratio: float = 0.0
     policy_denied_bundles: int = 0
     readable_ratio: float = 0.0
+    cpabe_backend: str = "none"
     avg_latency_seconds: float = 0.0
     latencies: list[float] = field(default_factory=list)
     bundle_drop_rate: float = 0.0
@@ -253,6 +256,8 @@ class MetricsCollector:
             "dropped_bundles": metrics.dropped_bundles,
             "expired_bundles": metrics.expired_bundles,
             "delivery_ratio": round(metrics.delivery_ratio, 4),
+            "cpabe_backend": metrics.cpabe_backend,
+            "cpabe_secure": metrics.cpabe_backend.startswith("bsw07"),
             "policy_denied_bundles": metrics.policy_denied_bundles,
             "readable_ratio": round(metrics.readable_ratio, 4),
             "avg_latency_seconds": round(metrics.avg_latency_seconds, 3),
@@ -310,6 +315,7 @@ class MetricsCollector:
                     "total_transfers",
                     "policy_denied_bundles",
                     "readable_ratio",
+                    "cpabe_backend",
                 ]
             )
             writer.writerow(
@@ -329,6 +335,7 @@ class MetricsCollector:
                     metrics.total_transfers,
                     metrics.policy_denied_bundles,
                     round(metrics.readable_ratio, 4),
+                    metrics.cpabe_backend,
                 ]
             )
 

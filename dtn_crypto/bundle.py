@@ -170,7 +170,7 @@ class BundleMetadata:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> BundleMetadata:
+    def from_dict(cls, data: dict[str, Any]) -> BundleMetadata:
         """Deserialize metadata from a dictionary.
 
         Args:
@@ -183,15 +183,12 @@ class BundleMetadata:
             bundle_id=str(data["bundle_id"]),
             source=str(data["source"]),
             destination=str(data["destination"]),
-            # type: ignore[arg-type]
             creation_time=float(data["creation_time"]),
-            ttl=int(data["ttl"]),  # type: ignore[arg-type]
-            # type: ignore[arg-type]
+            ttl=int(data["ttl"]),
             priority=BundlePriority(int(data["priority"])),
-            hop_count=int(data["hop_count"]),  # type: ignore[arg-type]
-            max_hop_count=int(data["max_hop_count"]),  # type: ignore[arg-type]
+            hop_count=int(data["hop_count"]),
+            max_hop_count=int(data["max_hop_count"]),
             is_encrypted=bool(data["is_encrypted"]),
-            # type: ignore[arg-type]
             crypto_layers=list(data["crypto_layers"]),
             payload_hash=str(data.get("payload_hash", "")),
             authenticated=bool(data.get("authenticated", False)),
@@ -251,6 +248,33 @@ class SecureBundle:
             json.dumps(self.encrypted_payload, sort_keys=True, separators=(",", ":")).encode()
         ).digest()
         return b"dtn-crypto bundle v1|" + self.metadata.header_bytes() + b"|" + digest
+
+    def wire_size(self) -> int:
+        """Bytes the bundle needs on a link, with every field sent as raw binary.
+
+        The sum of the canonical immutable header, the hop count (4 bytes), the
+        RSA-wrapped session key, the GCM nonce, the ciphertext (which includes the
+        inner CP-ABE ciphertext and the GCM tag) and the signature if present, plus
+        a 4-byte length prefix for each variable field. The associated data is not
+        counted: it is recomputed from the header. The inner CP-ABE ciphertext is
+        currently serialized as JSON, so a binary encoding of it would save some more.
+
+        Returns:
+            The size in bytes.
+        """
+        from .utils import base64_to_bytes
+
+        raw = [
+            len(self.metadata.header_bytes()),
+            4,
+            *(
+                len(base64_to_bytes(self.encrypted_payload[k]))
+                for k in ("encrypted_key", "nonce", "ciphertext")
+            ),
+        ]
+        if self.signature:
+            raw.append(len(base64.urlsafe_b64decode(self.signature.encode("ascii"))))
+        return sum(raw) + 4 * (len(raw) - 1)
 
     def sign(self, source_private_key: rsa.RSAPrivateKey) -> None:
         """Sign the bundle with the source node's RSA key (RSA-PSS, SHA-256)."""
@@ -373,7 +397,7 @@ class SecureBundle:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> SecureBundle:
+    def from_dict(cls, data: dict[str, Any]) -> SecureBundle:
         """Deserialize a secure bundle from a dictionary.
 
         Args:
@@ -383,11 +407,10 @@ class SecureBundle:
             A SecureBundle instance.
         """
         return cls(
-            metadata=BundleMetadata.from_dict(data["metadata"]),  # type: ignore[arg-type]
-            # type: ignore[assignment]
+            metadata=BundleMetadata.from_dict(data["metadata"]),
             encrypted_payload=data["encrypted_payload"],
-            cpabe_policy=data.get("cpabe_policy"),  # type: ignore[arg-type]
-            signature=data.get("signature"),  # type: ignore[arg-type]
+            cpabe_policy=data.get("cpabe_policy"),
+            signature=data.get("signature"),
         )
 
 

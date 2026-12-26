@@ -67,6 +67,12 @@ except BundleAuthenticationError:
 
 `payload_hash` is a SHA-256 fingerprint of the *encrypted* payload, useful for display and logs. It is not a security control, and it is deliberately not a hash of the plaintext: an unkeyed plaintext hash in clear metadata would let anyone holding the bundle confirm a guessed message.
 
+## Size on the Wire
+
+The simulator times each transfer by the bundle's size on the link, `SecureBundle.wire_size()`: the raw bytes of the canonical header (131 B for the example below), the hop count (4 B), the RSA-wrapped session key (256 B for RSA-2048), the GCM nonce (12 B), the ciphertext (which holds the inner CP-ABE ciphertext and the GCM tag) and the signature (256 B), plus a 4-byte length prefix per variable field. The associated data is not counted because it is recomputed from the header.
+
+For a 38-byte message with a two-attribute policy this is about 950 bytes. Earlier versions measured the length of the JSON text of the ciphertext dictionary (about 970 bytes): close in total, but for the wrong reasons, since it counted a duplicate copy of the associated data and left out the header and the signature. The inner CP-ABE ciphertext is still serialized as JSON inside the encrypted layer (about 260 bytes here); a binary encoding of it would save roughly 100 bytes more, which would matter only on very slow links.
+
 ## Priority Levels
 
 | Level | Name | Description |

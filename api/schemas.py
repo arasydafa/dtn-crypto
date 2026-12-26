@@ -83,6 +83,7 @@ class MetricsResponse(BaseModel):
         delivery_ratio: Fraction of bundles delivered.
         policy_denied_bundles: Delivered bundles the destination's attributes could not read.
         readable_ratio: Fraction of bundles delivered and readable.
+        cpabe_backend: The CP-ABE backend of the run (``simulated`` is not secure).
         avg_latency_seconds: Average delivery latency.
         bundle_drop_rate: Fraction of bundles dropped/expired.
         avg_encrypt_overhead_ms: Average encryption time.
@@ -101,6 +102,7 @@ class MetricsResponse(BaseModel):
     delivery_ratio: float = 0.0
     policy_denied_bundles: int = 0
     readable_ratio: float = 0.0
+    cpabe_backend: str = "none"
     avg_latency_seconds: float = 0.0
     bundle_drop_rate: float = 0.0
     avg_encrypt_overhead_ms: float = 0.0

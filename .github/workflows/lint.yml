@@ -32,3 +32,9 @@ jobs:
 
             - name: Run ruff formatter check
               run: ruff format --check .
+
+            - name: Install the package for type checking
+              run: pip install -e ".[all]" mypy
+
+            - name: Run mypy
+              run: mypy

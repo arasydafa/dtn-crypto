@@ -104,6 +104,9 @@ export interface MetricsResponse {
     /** Fraction of bundles delivered and readable by their destination (0.0-1.0). */
     readable_ratio?: number;
 
+    /** CP-ABE backend of the run ("simulated" is a research stand-in and not secure). */
+    cpabe_backend?: string;
+
     /** Average end-to-end latency in seconds for delivered bundles. */
     avg_latency_seconds: number;
 

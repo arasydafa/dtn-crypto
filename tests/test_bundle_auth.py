@@ -236,3 +236,33 @@ def test_unauthenticated_metadata_roundtrips_as_false() -> None:
 
 def test_rsa_key_type_is_enforced() -> None:
     assert isinstance(generate_rsa_keypair()[0], rsa.RSAPrivateKey)
+
+
+def test_wire_size_adds_up_the_raw_fields(world) -> None:  # type: ignore[no-untyped-def]
+    """The size on a link is the raw bytes of what must be sent, not JSON/base64 text."""
+    import base64
+
+    from dtn_crypto.utils import base64_to_bytes
+
+    bundle = make(world)
+    ep = bundle.encrypted_payload
+    parts = [
+        len(bundle.metadata.header_bytes()),
+        4,  # hop count
+        *(len(base64_to_bytes(ep[k])) for k in ("encrypted_key", "nonce", "ciphertext")),
+        len(base64.urlsafe_b64decode(bundle.signature.encode())),
+    ]
+    assert bundle.wire_size() == sum(parts) + 4 * 5  # a 4-byte length prefix per variable field
+
+
+def test_wire_size_counts_the_signature_and_ignores_the_stored_aad(world) -> None:  # type: ignore[no-untyped-def]
+    fixed = {"bundle_id": "b" * 36, "creation_time": 1000.0}  # the header must not vary in length
+    signed = make(world, **fixed)
+    unsigned = make(world, signer=None, **fixed)
+    assert unsigned.signature is None
+    assert signed.wire_size() - unsigned.wire_size() == 256 + 4, (
+        "an RSA-2048 signature plus its prefix"
+    )
+    with_aad = copy.deepcopy(signed)
+    with_aad.encrypted_payload["aad"] = "x" * 5000
+    assert with_aad.wire_size() == signed.wire_size()

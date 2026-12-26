@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import socket
 import struct
-import time
 from typing import Any
 
 # ---------- Minimal CBOR encoder (subset needed for BPv7) ----------
@@ -96,6 +95,30 @@ def _cbor_break() -> bytes:
 # DTN_EPOCH is 2000-01-01T00:00:00Z in Unix time
 _DTN_EPOCH = 946684800
 
+# Simulated time 0 is anchored at 2026-01-01T00:00:00Z, so creation timestamps and packet
+# times are fixed, plausible and reproducible instead of following the wall clock.
+SIM_EPOCH_UNIX = 1767225600
+
+# Block type for the bundle id: RFC 9171 reserves 192-255 for private or experimental use.
+_BUNDLE_ID_BLOCK_TYPE = 192
+
+
+def crc16_x25(data: bytes) -> int:
+    """CRC-16/X-25 (the CRC-16 of RFC 9171 section 4.2.1): reflected 0x1021, init and xorout 0xFFFF.
+
+    Args:
+        data: The bytes to checksum.
+
+    Returns:
+        The 16-bit checksum.
+    """
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0x8408 if crc & 1 else crc >> 1
+    return crc ^ 0xFFFF
+
 
 def _encode_eid_dtn(node_name: str) -> bytes:
     """Encode a DTN Endpoint ID as CBOR.
@@ -141,7 +164,7 @@ def encode_bpv7_bundle(
         sequence: Sequence number for the creation timestamp.
         lifetime_ms: Bundle lifetime in milliseconds.
         bundle_flags: Bundle processing control flags.
-        bundle_id: Optional bundle ID to embed in payload.
+        bundle_id: Optional bundle ID, carried in a private-use extension block.
         fragment_offset: If set, encode this bundle as a fragment (RFC 9171
             section 4.2.2) whose payload starts at this offset of the
             application data unit. Requires ``total_adu_length``.
@@ -162,38 +185,41 @@ def encode_bpv7_bundle(
     # Convert Unix time to DTN time (seconds since 2000-01-01)
     dtn_time = max(0, int(creation_time - _DTN_EPOCH))
 
-    # Primary Block: [version, flags, crc_type, dest, source, report_to, timestamp, lifetime]
+    # Primary Block: [version, flags, crc_type, dest, source, report_to, timestamp,
+    #                 lifetime, (fragment offset, total ADU length,) crc]
     fragment_fields = (
         [_cbor_encode_uint(fragment_offset or 0), _cbor_encode_uint(total_adu_length or 0)]
         if is_fragment
         else []
     )
-    primary_block = _cbor_encode_array(
-        [
-            _cbor_encode_uint(7),  # version = 7
-            # bundle processing flags
-            _cbor_encode_uint(bundle_flags),
-            _cbor_encode_uint(0),  # CRC type = none
-            _encode_eid_dtn(destination),  # destination EID
-            _encode_eid_dtn(source),  # source EID
-            # report-to EID (same as source)
-            _encode_eid_dtn(source),
-            _cbor_encode_array(
-                [  # creation timestamp
-                    _cbor_encode_uint(dtn_time),
-                    _cbor_encode_uint(sequence),
-                ]
-            ),
-            _cbor_encode_uint(lifetime_ms),  # lifetime in ms
-            *fragment_fields,  # fragment offset, total ADU length (fragments only)
-        ]
-    )
+    primary_fields = [
+        _cbor_encode_uint(7),  # version = 7
+        _cbor_encode_uint(bundle_flags),  # bundle processing flags
+        _cbor_encode_uint(1),  # CRC type = CRC-16 X-25
+        _encode_eid_dtn(destination),  # destination EID
+        _encode_eid_dtn(source),  # source EID
+        _encode_eid_dtn(source),  # report-to EID (same as source)
+        _cbor_encode_array([_cbor_encode_uint(dtn_time), _cbor_encode_uint(sequence)]),
+        _cbor_encode_uint(lifetime_ms),  # lifetime in ms
+        *fragment_fields,  # fragment offset, total ADU length (fragments only)
+    ]
+    # The CRC is computed over the whole block with the CRC field set to two zero bytes.
+    zeroed = _cbor_encode_array([*primary_fields, _cbor_encode_bstr(b"\x00\x00")])
+    crc = crc16_x25(zeroed).to_bytes(2, "big")
+    primary_block = _cbor_encode_array([*primary_fields, _cbor_encode_bstr(crc)])
 
-    # Annotate payload with bundle_id if provided
+    # The bundle id rides in a private-use extension block; the payload is left untouched.
+    extension_blocks = b""
     if bundle_id:
-        full_payload = f"[{bundle_id}] ".encode() + payload
-    else:
-        full_payload = payload
+        extension_blocks = _cbor_encode_array(
+            [
+                _cbor_encode_uint(_BUNDLE_ID_BLOCK_TYPE),
+                _cbor_encode_uint(2),  # block number
+                _cbor_encode_uint(0),  # block processing flags
+                _cbor_encode_uint(0),  # CRC type = none
+                _cbor_encode_bstr(bundle_id.encode("utf-8")),
+            ]
+        )
 
     # Payload Block: [block_type=1, block_num=1, flags=0, crc_type=0, data]
     payload_block = _cbor_encode_array(
@@ -202,12 +228,14 @@ def encode_bpv7_bundle(
             _cbor_encode_uint(1),  # block number
             _cbor_encode_uint(0),  # block processing flags
             _cbor_encode_uint(0),  # CRC type = none
-            _cbor_encode_bstr(full_payload),  # payload data
+            _cbor_encode_bstr(payload),  # payload data
         ]
     )
 
     # Bundle = indefinite-length CBOR array [ primary_block, payload_block, break ]
-    bundle = _cbor_indef_array_start() + primary_block + payload_block + _cbor_break()
+    bundle = (
+        _cbor_indef_array_start() + primary_block + extension_blocks + payload_block + _cbor_break()
+    )
     return bundle
 
 
@@ -393,6 +421,8 @@ class PcapBundleLogger:
         self._live_port = live_port
         self._packet_count = 0
         self._sequence = 0
+        self._current_sequence = 0
+        self._sequence_by_bundle: dict[str, int] = {}
 
         # Open PCAP file and write global header
         self._file = open(pcap_path, "wb")
@@ -443,7 +473,7 @@ class PcapBundleLogger:
         bundle_id: str = "",
         source: str = "",
         destination: str = "",
-        creation_time: float = 0.0,
+        creation_time: float | None = None,
         ttl: int = 3600,
         bundle_flags: int = 0,
     ) -> None:
@@ -464,7 +494,14 @@ class PcapBundleLogger:
             ttl: Bundle TTL in seconds.
             bundle_flags: BPv7 bundle processing flags.
         """
-        self._sequence += 1
+        # One bundle keeps one creation timestamp and sequence number on every hop.
+        if bundle_id and bundle_id in self._sequence_by_bundle:
+            self._current_sequence = self._sequence_by_bundle[bundle_id]
+        else:
+            self._sequence += 1
+            self._current_sequence = self._sequence
+            if bundle_id:
+                self._sequence_by_bundle[bundle_id] = self._sequence
 
         # Large payloads cannot fit one UDP datagram: send BPv7 fragments that
         # share the creation timestamp and sequence number (RFC 9171 5.8).
@@ -486,7 +523,7 @@ class PcapBundleLogger:
                 bundle_id=bundle_id if offset in (None, 0) else "",
                 source=source or from_node,
                 destination=destination or to_node,
-                creation_time=creation_time or sim_time,
+                creation_time=sim_time if creation_time is None else creation_time,
                 ttl=ttl,
                 bundle_flags=bundle_flags,
                 fragment_offset=offset,
@@ -513,8 +550,8 @@ class PcapBundleLogger:
             source=source,
             destination=destination,
             payload=payload,
-            creation_time=creation_time,
-            sequence=self._sequence,
+            creation_time=SIM_EPOCH_UNIX + creation_time,
+            sequence=self._current_sequence,
             lifetime_ms=ttl * 1000,
             bundle_flags=bundle_flags,
             bundle_id=bundle_id,
@@ -545,11 +582,8 @@ class PcapBundleLogger:
 
         frame = eth_header + ip_header + ip_payload
 
-        # Use wall-clock base time + sim_time offset for realistic timestamps
-        # Anchor at current wall time if creation_time is sim-relative
-        packet_ts = time.time() - 3600 + sim_time  # sim starts "1 hour ago"
-        if sim_time == 0.0:
-            packet_ts = time.time()
+        # Packet times follow simulated time from a fixed epoch, so captures reproduce.
+        packet_ts = SIM_EPOCH_UNIX + sim_time
 
         self._write_pcap_packet(frame, packet_ts)
 
@@ -607,6 +641,7 @@ class PcapBundleLogger:
         source: str = "",
         destination: str = "",
         ttl: int = 3600,
+        creation_time: float | None = None,
     ) -> None:
         """Log a bundle delivery event as a PCAP packet.
 
@@ -621,6 +656,7 @@ class PcapBundleLogger:
             source: Original source node.
             destination: Final destination node.
             ttl: Bundle TTL in seconds.
+            creation_time: When the bundle was created (not when it was delivered).
         """
         # Delivery report requested flag
         self.log_bundle_transfer(
@@ -631,7 +667,7 @@ class PcapBundleLogger:
             bundle_id=bundle_id,
             source=source,
             destination=destination,
-            creation_time=sim_time,
+            creation_time=creation_time,
             ttl=ttl,
             bundle_flags=0x0040,  # delivery report requested
         )
