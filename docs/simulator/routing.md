@@ -1,6 +1,6 @@
 # Routing Algorithms
 
-The simulator implements three routing algorithms, each with different trade-offs for DTN environments.
+The simulator implements three opportunistic routing algorithms (plus a plan-based one, below), each with different trade-offs for DTN environments.
 
 ## Comparison
 
@@ -72,3 +72,7 @@ Binary spray mode: source starts with `L` copies. When forwarding, it gives `flo
 - Low buffer usage
 - Bounded number of copies
 - Good for large networks
+
+## CGR (contact-plan routing)
+
+When the contacts are known in advance (a `--contact-plan` or a trace), `--router cgr` forwards each bundle along the earliest-arrival route computed from the plan, instead of flooding or guessing. It is a small relative of Contact Graph Routing and ignores capacity and queues. Details and limits: [Orbital Plans and CGR](orbital-plans.md).

@@ -39,6 +39,7 @@ from simulator.metrics import MetricsCollector, SimulationMetrics
 from simulator.models import EventType, Node, SimBundle, SimEvent
 from simulator.pcap_logger import PcapBundleLogger
 from simulator.routers.base import BaseRouter
+from simulator.routers.cgr import CGRRouter
 from simulator.routers.epidemic import EpidemicRouter
 from simulator.routers.prophet import PRoPHETRouter
 from simulator.routers.spray import SprayAndWaitRouter
@@ -78,7 +79,7 @@ def create_router(router_name: str, **params: Any) -> BaseRouter:
     """Create a routing algorithm instance by name.
 
     Args:
-        router_name: One of "epidemic", "prophet", "spray".
+        router_name: One of "epidemic", "prophet", "spray", "cgr".
         **params: Constructor options of that router (e.g. ``aging_interval`` for PRoPHET).
 
     Returns:
@@ -89,6 +90,7 @@ def create_router(router_name: str, **params: Any) -> BaseRouter:
     """
     routers: dict[str, type[BaseRouter]] = {
         "epidemic": EpidemicRouter,
+        "cgr": CGRRouter,
         "prophet": PRoPHETRouter,
         "spray": SprayAndWaitRouter,
     }
@@ -400,6 +402,11 @@ class SimulationEngine:
                 max_contact_duration=self._params.get("max_contact_duration", 120),
                 contact_interval_mean=self._params.get("contact_interval_mean", 200),
                 seed=self.seed,
+            )
+
+        if isinstance(self.router, CGRRouter):
+            self.router.set_contact_plan(
+                contacts, float(self._params.get("propagation_delay_s", 0.0))
             )
 
         for cid, contact in enumerate(contacts):

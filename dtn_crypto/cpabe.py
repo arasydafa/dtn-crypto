@@ -370,6 +370,64 @@ class CPABECiphertext:
             key_id=data["key_id"],
         )
 
+    # -- compact binary form -------------------------------------------------
+
+    _WIRE_VERSION = 1
+
+    def to_bytes(self) -> bytes:
+        """Serialize to a compact binary form (no base64, no JSON keys).
+
+        Layout: ``0x01`` then five length-prefixed fields (policy, key_id,
+        encrypted_key, nonce, ciphertext), each with a 4-byte big-endian
+        length. About a third smaller than the JSON form for the same data.
+        """
+        fields = (
+            self.policy.policy_string.encode("utf-8"),
+            self.key_id.encode("utf-8"),
+            self.encrypted_key,
+            self.nonce,
+            self.ciphertext,
+        )
+        out = bytearray([self._WIRE_VERSION])
+        for field in fields:
+            out += len(field).to_bytes(4, "big") + field
+        return bytes(out)
+
+    @classmethod
+    def from_bytes(cls, data: bytes) -> CPABECiphertext:
+        """Parse :meth:`to_bytes` output; legacy JSON (``{...}``) is accepted too.
+
+        Raises:
+            ValueError: If the data is truncated, has trailing bytes or an
+                unknown version.
+        """
+        if data[:1] == b"{":
+            import json
+
+            return cls.from_dict(json.loads(data.decode("utf-8")))
+        if data[:1] != bytes([cls._WIRE_VERSION]):
+            raise ValueError("unknown CP-ABE ciphertext encoding")
+        pos = 1
+        fields: list[bytes] = []
+        for _ in range(5):
+            if pos + 4 > len(data):
+                raise ValueError("truncated CP-ABE ciphertext")
+            size = int.from_bytes(data[pos : pos + 4], "big")
+            pos += 4
+            if pos + size > len(data):
+                raise ValueError("truncated CP-ABE ciphertext")
+            fields.append(data[pos : pos + size])
+            pos += size
+        if pos != len(data):
+            raise ValueError("trailing bytes after CP-ABE ciphertext")
+        return cls(
+            policy=Policy(fields[0].decode("utf-8")),
+            key_id=fields[1].decode("utf-8"),
+            encrypted_key=fields[2],
+            nonce=fields[3],
+            ciphertext=fields[4],
+        )
+
 
 class CPABEDecryptionError(Exception):
     """Raised when CP-ABE decryption fails due to policy mismatch or invalid key."""

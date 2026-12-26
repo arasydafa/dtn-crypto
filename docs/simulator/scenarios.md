@@ -16,7 +16,7 @@ Intermittent links between responders, base stations and volunteers, with a mode
 
 ## Deep Space
 
-Low bandwidth (1 kbps), a long link delay and sparse contacts between a ground station, orbiters and rovers. The 20 s delay is a stand-in: real one-way light time is about 1.3 s to the Moon and 3 to 22 minutes to Mars, and real contacts are scheduled by orbital geometry, which this preset does not model (there is no Contact Graph Routing either). For realistic delays, drive the simulator with a **contact plan** that sets `delay_s` per contact; `scenarios/deep_space_mars_example.json` is an illustrative Earth-Mars relay (made-up windows, a 12-minute delay on the Mars-Earth leg).
+Low bandwidth (1 kbps), a long link delay and sparse contacts between a ground station, orbiters and rovers. The 20 s delay is a stand-in: real one-way light time is about 1.3 s to the Moon and 3 to 22 minutes to Mars, and real contacts are scheduled by orbital geometry, which this preset does not model. For realistic delays, drive the simulator with a **contact plan** that sets `delay_s` per contact; `scenarios/deep_space_mars_example.json` is an illustrative Earth-Mars relay (made-up windows, a 12-minute delay on the Mars-Earth leg). To get windows and light times computed from orbital geometry, and a plan-based router, see [Orbital Plans and CGR](orbital-plans.md).
 
 ## Military Tactical
 

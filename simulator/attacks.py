@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import base64
 import copy
-import json
 import random
 from typing import TYPE_CHECKING
 
@@ -143,7 +142,7 @@ def try_abe_bypass(
         outer = HybridCiphertext.from_dict(bundle.encrypted_payload)
         outer = copy.copy(outer)
         inner_bytes = hybrid_decrypt(_with_header_aad(outer, bundle), insider.rsa_private_key)
-        ct = CPABECiphertext.from_dict(json.loads(inner_bytes.decode("utf-8")))
+        ct = CPABECiphertext.from_bytes(inner_bytes)
         public: CPABEPublicParams = crypto.public_params
         return _decrypt_with_public_params_only(ct, public)
     except Exception:
