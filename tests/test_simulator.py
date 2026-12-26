@@ -616,3 +616,14 @@ def test_results_say_which_cpabe_backend_produced_them(
     assert data["cpabe_backend"] == "simulated" and data["cpabe_secure"] is False
     row = next(csv.DictReader(next(tmp_path.glob("results_*.csv")).open()))
     assert row["cpabe_backend"] == "simulated"
+
+
+def test_the_simulator_sizes_bundles_by_their_raw_wire_bytes(tmp_path: Path) -> None:
+    plan = [{"node_a": "node-0", "node_b": "node-1", "start": 10, "end": 60}]
+    engine = _plan_engine(tmp_path, plan, nodes=2, message_rate=2.0)
+    engine.run()
+    sized = [b for b in engine._all_bundles.values() if b.encrypted_payload is not None]
+    assert sized
+    for bundle in sized:
+        assert bundle.payload_size_bytes == engine._crypto.wire_size(bundle)  # type: ignore[union-attr]
+        assert bundle.payload_size_bytes > len(bundle.payload)

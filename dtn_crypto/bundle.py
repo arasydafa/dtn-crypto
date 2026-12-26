@@ -249,6 +249,33 @@ class SecureBundle:
         ).digest()
         return b"dtn-crypto bundle v1|" + self.metadata.header_bytes() + b"|" + digest
 
+    def wire_size(self) -> int:
+        """Bytes the bundle needs on a link, with every field sent as raw binary.
+
+        The sum of the canonical immutable header, the hop count (4 bytes), the
+        RSA-wrapped session key, the GCM nonce, the ciphertext (which includes the
+        inner CP-ABE ciphertext and the GCM tag) and the signature if present, plus
+        a 4-byte length prefix for each variable field. The associated data is not
+        counted: it is recomputed from the header. The inner CP-ABE ciphertext is
+        currently serialized as JSON, so a binary encoding of it would save some more.
+
+        Returns:
+            The size in bytes.
+        """
+        from .utils import base64_to_bytes
+
+        raw = [
+            len(self.metadata.header_bytes()),
+            4,
+            *(
+                len(base64_to_bytes(self.encrypted_payload[k]))
+                for k in ("encrypted_key", "nonce", "ciphertext")
+            ),
+        ]
+        if self.signature:
+            raw.append(len(base64.urlsafe_b64decode(self.signature.encode("ascii"))))
+        return sum(raw) + 4 * (len(raw) - 1)
+
     def sign(self, source_private_key: rsa.RSAPrivateKey) -> None:
         """Sign the bundle with the source node's RSA key (RSA-PSS, SHA-256)."""
         raw = source_private_key.sign(self.signing_input(), _PSS, hashes.SHA256())

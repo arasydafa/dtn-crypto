@@ -264,7 +264,9 @@ class SimulationEngine:
 
     def _set_wire_size(self, bundle: SimBundle) -> None:
         """Set ``payload_size_bytes`` to the size the bundle occupies on the wire."""
-        if bundle.encrypted_payload is not None:
+        if bundle.encrypted_payload is not None and self._crypto is not None:
+            bundle.payload_size_bytes = self._crypto.wire_size(bundle)
+        elif bundle.encrypted_payload is not None:
             bundle.payload_size_bytes = len(json.dumps(bundle.encrypted_payload))
         else:
             bundle.payload_size_bytes = len(bundle.payload)
