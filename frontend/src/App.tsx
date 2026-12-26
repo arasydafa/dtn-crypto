@@ -21,7 +21,6 @@ import { useSimulation } from "./hooks/useSimulation";
 import TopNav from "./components/TopNav";
 import Sidebar from "./components/Sidebar";
 import NetworkGraph from "./components/NetworkGraph";
-import MetricsPanel from "./components/MetricsPanel";
 import ReplayBar from "./components/ReplayBar";
 import SummaryBar from "./components/SummaryBar";
 import EmptyState from "./components/EmptyState";
@@ -31,6 +30,8 @@ import NodeInspector from "./components/NodeInspector";
 import ErrorBoundary from "./components/ErrorBoundary";
 
 // Lazy: pulls in react-markdown via @omega-os/ui Markdown only when opened.
+// Loaded on demand: pulls in chart.js, which the first paint does not need.
+const MetricsPanel = lazy(() => import("./components/MetricsPanel"));
 const WikiModal = lazy(() => import("./components/WikiModal"));
 
 /** Default height of the bottom metrics panel in pixels. */
@@ -287,13 +288,15 @@ export default function App() {
             }
             style={sim.bottomPanelOpen ? { height: bottomHeight } : undefined}
           >
-            <MetricsPanel
-              metrics={sim.metrics}
-              events={sim.events}
-              open={sim.bottomPanelOpen}
-              appLogs={sim.appLogs}
-              onClearAppLogs={sim.clearAppLogs}
-            />
+            <Suspense fallback={null}>
+              <MetricsPanel
+                metrics={sim.metrics}
+                events={sim.events}
+                open={sim.bottomPanelOpen}
+                appLogs={sim.appLogs}
+                onClearAppLogs={sim.clearAppLogs}
+              />
+            </Suspense>
           </div>
         </div>
       </div>
