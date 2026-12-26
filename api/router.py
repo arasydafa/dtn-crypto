@@ -35,7 +35,7 @@ from api.simulator import (
 
 logger = logging.getLogger(__name__)
 
-API_VERSION = "0.2.0"
+API_VERSION = "0.3.0"
 _CONFIG_TIMEOUT_S = 15.0
 
 api_router = APIRouter()
