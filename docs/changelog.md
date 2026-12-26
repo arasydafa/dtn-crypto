@@ -33,6 +33,7 @@ All notable changes to the DTN Crypto Simulator project.
 - CP-ABE is documented as a simulation-only stand-in
 
 ### Fixed
+- **PCAP bundles are more faithful BPv7**: one bundle keeps its creation timestamp and sequence number across hops (it used to look like a new bundle on every hop), the creation time is the bundle's and not the hop's, timestamps follow simulated time instead of the wall clock (captures reproduce), the primary block carries a valid CRC-16, and the bundle id travels in a private-use extension block instead of being prepended to the payload text
 - **A malformed policy could be accepted by the simulated CP-ABE backend**: `role:a OR OR role:b` evaluated as `role:a OR role:b` (empty parts were dropped, and evaluation stopped at the first satisfied alternative before reaching the bad part). Both policy parsers are now cross-checked by tests on 400 random policies
 - Bundle size on the link is now computed from raw field bytes (`SecureBundle.wire_size()`, header and signature included, duplicate AAD excluded) instead of the length of a JSON text
 - Result exports (JSON, CSV, API, CLI) name the CP-ABE backend and flag the insecure simulated one; `--prophet-aging-interval` exposes PRoPHET's ageing step; mypy runs in CI

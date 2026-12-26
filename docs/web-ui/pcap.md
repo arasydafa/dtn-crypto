@@ -43,6 +43,10 @@ python run_simulation.py --router epidemic --nodes 10 --pcap --live-udp
 | **Frame structure** | Ethernet II → IPv4 → UDP → BPv7 CBOR bundle |
 | **Node addressing** | Deterministic IP (10.0.X.X) and MAC mapping per node |
 | **Endpoint IDs** | DTN scheme URIs (`dtn://node-X/`) |
+| **Primary block** | CRC-16 X-25 (RFC 9171 CRC type 1), valid |
+| **Bundle identity** | One bundle keeps one creation timestamp and sequence number on every hop |
+| **Time** | Simulated time 0 is anchored at 2026-01-01T00:00:00Z; creation timestamps and packet times follow simulated time, so a capture is reproducible |
+| **Simulator bundle id** | Carried in a private-use extension block (type 192); the payload is untouched |
 
 ## Enabling via Web UI
 

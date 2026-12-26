@@ -131,14 +131,15 @@ class TestBpv7Encoding:
         assert b"\x07" in result[:10]
 
     def test_bundle_with_id_annotation(self) -> None:
-        """Bundle ID is annotated in the payload."""
+        """The bundle id is carried in an extension block, never inside the payload."""
         result = encode_bpv7_bundle(
             source="src",
             destination="dst",
             payload=b"data",
             bundle_id="test-123",
         )
-        assert b"[test-123]" in result
+        assert b"test-123" in result
+        assert b"[test-123]" not in result
 
     def test_different_bundles_differ(self) -> None:
         """Bundles with different payloads produce different bytes."""
@@ -455,3 +456,180 @@ class TestEngineCapture:
         metrics, pcap = self._run(tmp_path, b"A" * 200_000)
         assert metrics.total_bundles > 0
         assert len(pcap) > 24
+
+
+# --- Fidelity of the BPv7 encoding (RFC 9171) -------------------------------------------
+
+
+def _cbor(data: bytes, i: int = 0):  # type: ignore[no-untyped-def]
+    """A tiny CBOR decoder for what the encoder emits: returns (value, next index)."""
+    head, i = data[i], i + 1
+    major, info = head >> 5, head & 0x1F
+    if major == 7 and info == 31:
+        return "BREAK", i
+    if info < 24:
+        arg = info
+    else:
+        n = {24: 1, 25: 2, 26: 4, 27: 8}.get(info)
+        if n is None:  # indefinite length
+            arg = None
+        else:
+            arg, i = int.from_bytes(data[i : i + n], "big"), i + n
+    if major == 0:
+        return arg, i
+    if major in (2, 3):
+        raw = data[i : i + arg]
+        return (raw if major == 2 else raw.decode()), i + arg
+    if major == 4:
+        items = []
+        if arg is None:
+            while True:
+                v, i = _cbor(data, i)
+                if v == "BREAK":
+                    return items, i
+                items.append(v)
+        for _ in range(arg):
+            v, i = _cbor(data, i)
+            items.append(v)
+        return items, i
+    raise AssertionError(f"unexpected CBOR major type {major}")
+
+
+def _blocks(bundle: bytes):  # type: ignore[no-untyped-def]
+    """Return the decoded blocks of a bundle and the raw bytes of its primary block."""
+    assert bundle[0] == 0x9F, "indefinite-length array"
+    first, end = _cbor(bundle, 1)
+    primary_raw = bundle[1:end]
+    blocks, i = [first], end
+    while True:
+        v, i = _cbor(bundle, i)
+        if v == "BREAK":
+            return blocks, primary_raw
+        blocks.append(v)
+
+
+def test_crc16_x25_known_vector() -> None:
+    from simulator.pcap_logger import crc16_x25
+
+    assert crc16_x25(b"123456789") == 0x906E
+
+
+def test_primary_block_carries_a_valid_crc16() -> None:
+    from simulator.pcap_logger import crc16_x25
+
+    blocks, raw = _blocks(encode_bpv7_bundle(source="a", destination="b", payload=b"data"))
+    primary = blocks[0]
+    assert primary[2] == 1, "CRC type 1 = CRC-16 X-25"
+    crc = primary[-1]
+    assert len(crc) == 2
+    assert raw.endswith(crc)
+    assert crc16_x25(raw[:-2] + b"\x00\x00") == int.from_bytes(crc, "big")
+
+
+def test_the_bundle_id_travels_in_an_extension_block_and_the_payload_is_untouched() -> None:
+    blocks, _ = _blocks(
+        encode_bpv7_bundle(source="a", destination="b", payload=b"data", bundle_id="test-123")
+    )
+    types = [b[0] for b in blocks[1:]]
+    assert types[-1] == 1, "the payload block comes last"
+    assert 192 in types, "a private-use block (types 192-255) holds the bundle id"
+    ext = next(b for b in blocks[1:] if b[0] == 192)
+    assert ext[-1] == b"test-123"
+    assert blocks[-1][-1] == b"data", "no annotation inside the payload"
+
+
+def test_a_creation_time_relative_to_the_simulation_is_not_clamped_to_zero(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Regression: simulated seconds were treated as Unix time and clamped to DTN time 0, and a
+    bundle created at t=0 was treated as having no creation time at all."""
+    path = tmp_path / "t.pcap"
+    logger = PcapBundleLogger(str(path))
+    try:
+        for bundle_id, created in (("early", 0.0), ("later", 100.0)):
+            logger.log_bundle_transfer(
+                from_node="n0",
+                to_node="n1",
+                bundle_payload=b"c" * 40,
+                sim_time=500.0,
+                bundle_id=bundle_id,
+                source="n0",
+                destination="n1",
+                creation_time=created,
+            )
+    finally:
+        logger.close()
+    frames = [f for _, f in _read_packets(path.read_bytes())]
+    stamps = [_blocks(f[14 + 20 + 8 :])[0][0][6][0] for f in frames]
+    assert stamps[0] > 0, "t=0 maps to a fixed epoch, not to DTN time 0"
+    assert stamps[1] - stamps[0] == 100, "creation time follows the bundle, not the hop"
+
+
+def test_one_bundle_keeps_its_identity_across_hops(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Regression: the sequence number used to change on every hop, so one bundle looked
+    like several in Wireshark, and the creation time followed the hop's time."""
+    path = tmp_path / "hops.pcap"
+    logger = PcapBundleLogger(str(path))
+    try:
+        for a, b, t in (("n0", "n1", 10.0), ("n1", "n2", 25.0)):
+            logger.log_bundle_transfer(
+                from_node=a,
+                to_node=b,
+                bundle_payload=b"c" * 40,
+                sim_time=t,
+                bundle_id="bundle-1",
+                source="n0",
+                destination="n2",
+                creation_time=5.0,
+            )
+        logger.log_bundle_transfer(
+            from_node="n0",
+            to_node="n1",
+            bundle_payload=b"d" * 40,
+            sim_time=30.0,
+            bundle_id="bundle-2",
+            source="n0",
+            destination="n2",
+            creation_time=28.0,
+        )
+    finally:
+        logger.close()
+    packets = _read_packets(path.read_bytes())
+    stamps = []
+    for _, frame in packets:
+        blocks, _ = _blocks(frame[14 + 20 + 8 :])
+        stamps.append(tuple(blocks[0][6]))
+    assert stamps[0] == stamps[1], "same bundle, same creation timestamp and sequence"
+    assert stamps[2] != stamps[0]
+
+
+def _read_packets(pcap: bytes):  # type: ignore[no-untyped-def]
+    """Return [(timestamp seconds, frame bytes)] from a classic little-endian pcap."""
+    import struct
+
+    out, i = [], 24
+    while i < len(pcap):
+        sec, usec, caplen, _ = struct.unpack("<IIII", pcap[i : i + 16])
+        out.append((sec + usec / 1e6, pcap[i + 16 : i + 16 + caplen]))
+        i += 16 + caplen
+    return out
+
+
+def test_captures_are_reproducible(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Packet timestamps come from simulated time, not the wall clock."""
+    outs = []
+    for name in ("one.pcap", "two.pcap"):
+        logger = PcapBundleLogger(str(tmp_path / name))
+        try:
+            logger.log_bundle_transfer(
+                from_node="n0",
+                to_node="n1",
+                bundle_payload=b"x" * 30,
+                sim_time=12.5,
+                bundle_id="b",
+                source="n0",
+                destination="n1",
+                creation_time=1.0,
+            )
+        finally:
+            logger.close()
+        outs.append((tmp_path / name).read_bytes())
+    assert outs[0] == outs[1]

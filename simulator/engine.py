@@ -958,6 +958,7 @@ class SimulationEngine:
                 source=bundle.source,
                 destination=bundle.destination,
                 ttl=bundle.ttl,
+                creation_time=bundle.creation_time,
             )
 
     def _handle_bundle_expire(self, event: SimEvent) -> None:
