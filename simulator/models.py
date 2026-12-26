@@ -217,7 +217,9 @@ class Node:
     Attributes:
         node_id: Unique identifier for this node.
         attributes: CP-ABE attribute strings for policy-based access.
-        buffer: Message buffer holding bundles awaiting forwarding.
+        buffer: Message buffer holding bundles awaiting forwarding. Change it only
+            through :meth:`add_bundle` / :meth:`remove_bundle`, which keep an id index
+            for fast :meth:`has_bundle` lookups.
         buffer_size: Maximum number of bundles the buffer can hold.
         routing_table: Router-specific state (e.g., delivery predictabilities).
         contact_schedule: List of scheduled contacts for this node.
@@ -240,6 +242,7 @@ class Node:
     delivered_ids: set[str] = field(default_factory=set)
     inbound: set[str] = field(default_factory=set)
     refuses: set[tuple[str, str]] = field(default_factory=set)
+    _buffer_ids: dict[str, int] = field(default_factory=dict, repr=False, compare=False)
 
     def buffer_has_space(self) -> bool:
         """Check if the node's buffer has room for another bundle.
@@ -263,7 +266,7 @@ class Node:
         """
         if bundle_id in self.delivered_ids or bundle_id in self.inbound:
             return True
-        return any(b.bundle_id == bundle_id for b in self.buffer)
+        return self._buffer_ids.get(bundle_id, 0) > 0
 
     def add_bundle(self, bundle: SimBundle) -> bool:
         """Add a bundle to the buffer if there is space.
@@ -277,6 +280,7 @@ class Node:
         if not self.buffer_has_space():
             return False
         self.buffer.append(bundle)
+        self._buffer_ids[bundle.bundle_id] = self._buffer_ids.get(bundle.bundle_id, 0) + 1
         return True
 
     def remove_bundle(self, bundle_id: str) -> SimBundle | None:
@@ -290,6 +294,11 @@ class Node:
         """
         for i, b in enumerate(self.buffer):
             if b.bundle_id == bundle_id:
+                left = self._buffer_ids.get(bundle_id, 1) - 1
+                if left > 0:
+                    self._buffer_ids[bundle_id] = left
+                else:
+                    self._buffer_ids.pop(bundle_id, None)
                 return self.buffer.pop(i)
         return None
 

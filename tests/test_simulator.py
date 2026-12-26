@@ -627,3 +627,16 @@ def test_the_simulator_sizes_bundles_by_their_raw_wire_bytes(tmp_path: Path) -> 
     for bundle in sized:
         assert bundle.payload_size_bytes == engine._crypto.wire_size(bundle)  # type: ignore[union-attr]
         assert bundle.payload_size_bytes > len(bundle.payload)
+
+
+def test_has_bundle_follows_add_and_remove() -> None:
+    from simulator.models import Node, SimBundle
+
+    node = Node(node_id="n", buffer_size=3)
+    b = SimBundle(bundle_id="x")
+    assert not node.has_bundle("x")
+    node.add_bundle(b)
+    assert node.has_bundle("x")
+    assert node.remove_bundle("x") is b
+    assert not node.has_bundle("x")
+    assert node.remove_bundle("x") is None
