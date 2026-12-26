@@ -20,6 +20,7 @@ import os
 import statistics
 import tempfile
 from collections.abc import Callable, Iterable
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Any
 
@@ -139,6 +140,33 @@ def summarize(values: Iterable[float]) -> Summary:
     return Summary(n, mean, std, t_critical_95(n - 1) * std / math.sqrt(n))
 
 
+# RSA keys are generated once per process, not per run: they only identify nodes.
+_KEY_POOL: list[tuple[Any, Any]] = []
+
+
+def _run_one(task: tuple[str, int, dict[str, Any], dict[str, Any]]) -> SimulationMetrics:
+    """Run one (router, seed) simulation; top level so worker processes can import it."""
+    name, seed, params, common = task
+    with tempfile.TemporaryDirectory(prefix="dtn-batch-") as scratch:
+        engine = SimulationEngine(
+            router=create_router(name, **params),
+            num_nodes=common["nodes"],
+            duration=common["duration"],
+            scenario=common["scenario"],
+            seed=seed,
+            message_rate=common["message_rate"],
+            config=common["config"],
+            output_path=scratch,
+            verbose=False,
+            cpabe_backend=common["cpabe_backend"],
+            attack=common["attack"],
+            attacker_fraction=common["attacker_fraction"],
+            rsa_key_pool=_KEY_POOL,
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            return engine.run()
+
+
 def run_batch(
     routers: list[str],
     scenario: str,
@@ -152,6 +180,7 @@ def run_batch(
     attack: str | None = None,
     attacker_fraction: float = 0.2,
     router_params: dict[str, dict[str, Any]] | None = None,
+    workers: int = 1,
 ) -> dict[str, list[SimulationMetrics]]:
     """Run every router on every seed.
 
@@ -169,6 +198,8 @@ def run_batch(
         attacker_fraction: Fraction of compromised nodes when ``attack`` is set.
         router_params: Optional per-router constructor options, e.g.
             ``{"prophet": {"aging_interval": 600.0}}``.
+        workers: Run this many simulations in parallel processes (default 1: in this
+            process). Results are the same either way; ``progress`` is called as runs finish.
 
     Returns:
         Mapping router name -> list of metrics, one per seed (in seed order).
@@ -176,31 +207,40 @@ def run_batch(
     seed_list = list(seeds)
     results: dict[str, list[SimulationMetrics]] = {r: [] for r in routers}
     total = len(routers) * len(seed_list)
+    common = {
+        "scenario": scenario,
+        "nodes": nodes,
+        "duration": duration,
+        "message_rate": message_rate,
+        "config": config,
+        "cpabe_backend": cpabe_backend,
+        "attack": attack,
+        "attacker_fraction": attacker_fraction,
+    }
+    tasks = [
+        (name, seed, (router_params or {}).get(name, {}), common)
+        for seed in seed_list
+        for name in routers
+    ]
     done = 0
-    key_pool: list[tuple[Any, Any]] = []  # RSA keys are generated once per batch, not per run
-    with tempfile.TemporaryDirectory(prefix="dtn-batch-") as scratch:
-        for seed in seed_list:
-            for name in routers:
-                engine = SimulationEngine(
-                    router=create_router(name, **(router_params or {}).get(name, {})),
-                    num_nodes=nodes,
-                    duration=duration,
-                    scenario=scenario,
-                    seed=seed,
-                    message_rate=message_rate,
-                    config=config,
-                    output_path=scratch,
-                    verbose=False,
-                    cpabe_backend=cpabe_backend,
-                    attack=attack,
-                    attacker_fraction=attacker_fraction,
-                    rsa_key_pool=key_pool,
-                )
-                with contextlib.redirect_stdout(io.StringIO()):
-                    results[name].append(engine.run())
+    by_task: dict[int, SimulationMetrics] = {}
+    if workers > 1 and len(tasks) > 1:  # pragma: no cover - exercised by a test with processes
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(_run_one, t): k for k, t in enumerate(tasks)}
+            for fut in as_completed(futures):
+                k = futures[fut]
+                by_task[k] = fut.result()
                 done += 1
                 if progress is not None:
-                    progress(name, done, total)
+                    progress(tasks[k][0], done, total)
+    else:
+        for k, t in enumerate(tasks):
+            by_task[k] = _run_one(t)
+            done += 1
+            if progress is not None:
+                progress(t[0], done, total)
+    for k, t in enumerate(tasks):  # seed order, whatever order the runs finished in
+        results[t[0]].append(by_task[k])
     return results
 
 
