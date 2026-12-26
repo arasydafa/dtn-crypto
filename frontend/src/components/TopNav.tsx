@@ -6,6 +6,7 @@
  * Layout: brand left, status center, controls right.
  */
 
+import { version } from "../../package.json";
 import { Button } from "@omega-os/ui";
 import { Badge } from "@omega-os/ui";
 import { Tooltip } from "@omega-os/ui";
@@ -112,7 +113,7 @@ export default function TopNav({
         </Tooltip>
         <div className="flex items-baseline gap-1.5">
           <span className="whitespace-nowrap text-base font-bold tracking-tight text-ot-text">DTN Crypto</span>
-          <span className="hidden text-[11px] font-medium text-ot-muted lg:inline">Simulator v0.2</span>
+          <span className="hidden text-[11px] font-medium text-ot-muted lg:inline">Simulator v{version}</span>
         </div>
       </div>
 
