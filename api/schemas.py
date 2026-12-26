@@ -8,8 +8,11 @@
 from __future__ import annotations
 
 from importlib.util import find_spec
+from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
+
+from simulator.scenarios import parse_contact_plan
 
 
 class SimulationConfig(BaseModel):
@@ -23,9 +26,10 @@ class SimulationConfig(BaseModel):
         seed: Random seed for reproducibility.
         message_rate: Messages per minute generation rate.
         enable_pcap: Whether to generate a PCAP capture file.
+        contact_plan: Optional scheduled contacts (required for the cgr router).
     """
 
-    router: str = Field(default="epidemic", pattern="^(epidemic|prophet|spray)$")
+    router: str = Field(default="epidemic", pattern="^(epidemic|prophet|spray|cgr)$")
     nodes: int = Field(default=10, ge=3, le=50)
     duration: int = Field(default=3600, ge=60, le=7200)
     scenario: str = Field(
@@ -50,11 +54,29 @@ class SimulationConfig(BaseModel):
         description="Compromise some nodes with this attack (see simulator.attacks).",
     )
     attacker_fraction: float = Field(default=0.2, ge=0.0, le=0.5)
+    contact_plan: list[dict[str, Any]] | None = Field(
+        default=None,
+        max_length=5000,
+        description=(
+            "Scheduled contacts instead of random ones: a list of {node_a, node_b, start, end, "
+            "bandwidth_bps?, delay_s?} (node ids node-0 ... node-<nodes-1>). Required by the "
+            "'cgr' router."
+        ),
+    )
     payload_text: str | None = Field(
         default=None,
         max_length=1_048_576,
         description="Optional custom payload text (max 1MB).",
     )
+
+    @model_validator(mode="after")
+    def _check_contact_plan(self) -> SimulationConfig:
+        """Validate the plan against the node count; the cgr router needs one."""
+        if self.router == "cgr" and not self.contact_plan:
+            raise ValueError("the 'cgr' router needs a contact_plan")
+        if self.contact_plan:
+            parse_contact_plan(self.contact_plan, self.nodes, float(self.duration))
+        return self
 
     @model_validator(mode="after")
     def _check_real_abe_limits(self) -> SimulationConfig:

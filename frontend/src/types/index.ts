@@ -28,9 +28,19 @@
  * };
  * ```
  */
+/** One scheduled contact of a contact plan. */
+export interface ContactPlanEntry {
+    node_a: string;
+    node_b: string;
+    start: number;
+    end: number;
+    bandwidth_bps?: number;
+    delay_s?: number;
+}
+
 export interface SimulationConfig {
-    /** Routing algorithm to use. `"epidemic"` floods bundles to all contacts, `"prophet"` uses probabilistic routing, `"spray"` uses binary spray-and-wait. */
-    router: "epidemic" | "prophet" | "spray";
+    /** Routing algorithm to use. `"epidemic"` floods bundles to all contacts, `"prophet"` uses probabilistic routing, `"spray"` uses binary spray-and-wait, `"cgr"` routes along the earliest-arrival path of a known `contact_plan` (required). */
+    router: "epidemic" | "prophet" | "spray" | "cgr";
 
     /** Number of nodes in the network (range: 5-50). */
     nodes: number;
@@ -62,6 +72,9 @@ export interface SimulationConfig {
 
     /** Fraction of nodes compromised when `attack` is set (0-0.5). */
     attacker_fraction?: number;
+
+    /** Scheduled contacts instead of random ones (node ids `node-0` ... `node-<nodes-1>`). */
+    contact_plan?: ContactPlanEntry[] | null;
 
     /** Custom payload text. When set, all generated bundles use this as their payload instead of random data. */
     payload_text?: string | null;

@@ -58,6 +58,7 @@ const defaultConfig: SimulationConfig = {
   message_rate: 1.0,
   enable_pcap: false,
   payload_text: null,
+  contact_plan: null,
   cpabe_backend: "simulated",
   attack: null,
   attacker_fraction: 0.2,

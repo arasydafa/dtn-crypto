@@ -31,6 +31,7 @@ from api.schemas import (
     SimulationResult,
 )
 from simulator.engine import SimulationCancelledError, SimulationEngine, create_router
+from simulator.scenarios import get_scenario_config
 
 logger = logging.getLogger(__name__)
 
@@ -120,8 +121,15 @@ def _run_sync(
     os.makedirs(run_dir, exist_ok=True)
     keep_dir = False
     try:
+        scenario_config = None
+        if config.contact_plan:
+            scenario_config = get_scenario_config(
+                config.scenario, config.nodes, config.duration, config.seed, config.message_rate
+            )
+            scenario_config["contact_plan"] = config.contact_plan
         engine = SimulationEngine(
             router=router,
+            config=scenario_config,
             num_nodes=config.nodes,
             duration=config.duration,
             scenario=config.scenario,
