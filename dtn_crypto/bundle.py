@@ -365,8 +365,7 @@ class SecureBundle:
 
         try:
             # Deserialize the CP-ABE ciphertext
-            cpabe_ct_dict = json.loads(cpabe_ct_bytes.decode("utf-8"))
-            cpabe_ct = CPABECiphertext.from_dict(cpabe_ct_dict)
+            cpabe_ct = CPABECiphertext.from_bytes(cpabe_ct_bytes)
         except Exception as e:
             raise BundleDecryptionError(
                 f"CP-ABE ciphertext deserialization failed for bundle "
@@ -527,7 +526,7 @@ class BundleBuilder:
 
         # Layer 1 (Inner): CP-ABE encryption under policy
         cpabe_ct = self._cpabe_service.encrypt(payload, self._cpabe_public_params, policy)
-        cpabe_ct_bytes = json.dumps(cpabe_ct.to_dict()).encode("utf-8")
+        cpabe_ct_bytes = cpabe_ct.to_bytes()
 
         # Create metadata (the immutable header is authenticated below)
         metadata = BundleMetadata(

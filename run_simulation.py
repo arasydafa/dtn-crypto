@@ -63,9 +63,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--router",
         type=str,
-        choices=["epidemic", "prophet", "spray"],
+        choices=["epidemic", "prophet", "spray", "cgr"],
         default="epidemic",
-        help="Routing algorithm to use (default: epidemic)",
+        help=(
+            "Routing algorithm to use (default: epidemic). cgr forwards along the "
+            "earliest-arrival route of a contact plan and needs --contact-plan"
+        ),
     )
     parser.add_argument(
         "--nodes",
@@ -292,6 +295,10 @@ def build_config(args: argparse.Namespace) -> dict | None:
     config = load_custom_config(args.config) if args.config else None
     if args.contact_plan and args.contact_trace:
         raise ValueError("--contact-plan and --contact-trace are mutually exclusive")
+    if args.router == "cgr" and not (args.contact_plan or args.contact_trace):
+        raise ValueError(
+            "--router cgr needs a known contact plan (--contact-plan or --contact-trace)"
+        )
     if args.contact_trace:
         trace = load_contact_trace(
             args.contact_trace,
@@ -371,7 +378,9 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
         List of metrics from all 3 router runs.
     """
     all_metrics: list[SimulationMetrics] = []
-    router_names = ["epidemic", "prophet", "spray"]
+    router_names = ["epidemic", "prophet", "spray"] + (
+        ["cgr"] if args.contact_plan or args.contact_trace else []
+    )
 
     config = build_config(args)
 
@@ -413,7 +422,12 @@ def run_batch_mode(args: argparse.Namespace) -> None:
     Args:
         args: Parsed command-line arguments (``--runs`` must be >= 2).
     """
-    routers = ["epidemic", "prophet", "spray"] if args.compare else [args.router]
+    routers = (
+        ["epidemic", "prophet", "spray"]
+        + (["cgr"] if args.contact_plan or args.contact_trace else [])
+        if args.compare
+        else [args.router]
+    )
     seeds = list(range(args.seed, args.seed + args.runs))
     config = build_config(args)
 

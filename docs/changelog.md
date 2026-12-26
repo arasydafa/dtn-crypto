@@ -5,6 +5,8 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **Orbital contact plans** (`simulator/orbits.py`, `scripts/make_orbital_plan.py`): a Mars relay plan computed from simplified circular orbits (rover passes, planet occultation, solar conjunction, Earth-Mars light time as per-contact delay), and a small contact-plan router `cgr` (earliest arrival, not the CCSDS CGR specification). See `docs/simulator/orbital-plans.md`
+- **Compact binary CP-ABE ciphertext** (`CPABECiphertext.to_bytes()/from_bytes()`): about 40% smaller than the JSON form inside the encrypted layer (bundles about 860 B instead of 950 B for a short message); the JSON form is still accepted when reading
 - References page with verified citations (`docs/references.md`), `THIRD_PARTY_NOTICES.md` and `CITATION.cff`
 - **Five real datasets supported and evaluated** (SocioPatterns conference, hospital, office, primary school, high school): labelled-column slot files are auto-detected, `.zip` archives are read, `scripts/fetch_real_traces.py` fetches all of them, and `docs/simulator/real-traces.md` reports paired results and caveats (the best router differs between traces)
 - **Real-data trace support**: new `snapshots` trace format (SocioPatterns `t a b` slot files, consecutive slots merged), gzip input, `--trace-resolution`, `scripts/fetch_real_traces.py` and real-data tests (skipped unless the dataset is fetched). Parsing the real Hypertext 2009 dataset exposed that the earlier formats rejected it entirely
