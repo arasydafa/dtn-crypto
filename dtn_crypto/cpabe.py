@@ -40,7 +40,7 @@ import hmac
 import os
 import re
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -133,12 +133,14 @@ class PolicyAttributeMatcher:
         # Try to split on OR (lowest precedence) at the top level
         or_parts = PolicyAttributeMatcher._split_top_level(expr, "OR")
         if len(or_parts) > 1:
-            return any(PolicyAttributeMatcher._eval_expr(part, attrs) for part in or_parts)
+            # Evaluate every part (no short-circuit) so a malformed policy is rejected
+            # whether or not an earlier alternative is already satisfied.
+            return any([PolicyAttributeMatcher._eval_expr(part, attrs) for part in or_parts])
 
         # Try to split on AND
         and_parts = PolicyAttributeMatcher._split_top_level(expr, "AND")
         if len(and_parts) > 1:
-            return all(PolicyAttributeMatcher._eval_expr(part, attrs) for part in and_parts)
+            return all([PolicyAttributeMatcher._eval_expr(part, attrs) for part in and_parts])
 
         # Base case: single attribute
         attr = expr.strip().lower()
@@ -216,8 +218,8 @@ class PolicyAttributeMatcher:
             i += 1
 
         parts.append(expr[current_start:].strip())
-        # Filter out empty strings from splitting
-        parts = [p for p in parts if p]
+        # Empty parts (a doubled or dangling operator) are kept so that evaluating them
+        # raises PolicyParseError instead of being silently dropped.
         return parts
 
 
@@ -313,13 +315,13 @@ class CPABEUserKey:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> CPABEUserKey:
+    def from_dict(cls, data: dict[str, Any]) -> CPABEUserKey:
         """Deserialize from dictionary."""
         from .utils import base64_to_bytes
 
         return cls(
             user_id=str(data["user_id"]),
-            attributes=list(data["attributes"]),  # type: ignore[arg-type]
+            attributes=list(data["attributes"]),
             key_material=base64_to_bytes(str(data["key_material"])),
             key_id=str(data["key_id"]),
         )

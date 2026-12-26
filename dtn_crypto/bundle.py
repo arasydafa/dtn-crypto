@@ -170,7 +170,7 @@ class BundleMetadata:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> BundleMetadata:
+    def from_dict(cls, data: dict[str, Any]) -> BundleMetadata:
         """Deserialize metadata from a dictionary.
 
         Args:
@@ -183,15 +183,12 @@ class BundleMetadata:
             bundle_id=str(data["bundle_id"]),
             source=str(data["source"]),
             destination=str(data["destination"]),
-            # type: ignore[arg-type]
             creation_time=float(data["creation_time"]),
-            ttl=int(data["ttl"]),  # type: ignore[arg-type]
-            # type: ignore[arg-type]
+            ttl=int(data["ttl"]),
             priority=BundlePriority(int(data["priority"])),
-            hop_count=int(data["hop_count"]),  # type: ignore[arg-type]
-            max_hop_count=int(data["max_hop_count"]),  # type: ignore[arg-type]
+            hop_count=int(data["hop_count"]),
+            max_hop_count=int(data["max_hop_count"]),
             is_encrypted=bool(data["is_encrypted"]),
-            # type: ignore[arg-type]
             crypto_layers=list(data["crypto_layers"]),
             payload_hash=str(data.get("payload_hash", "")),
             authenticated=bool(data.get("authenticated", False)),
@@ -373,7 +370,7 @@ class SecureBundle:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, object]) -> SecureBundle:
+    def from_dict(cls, data: dict[str, Any]) -> SecureBundle:
         """Deserialize a secure bundle from a dictionary.
 
         Args:
@@ -383,11 +380,10 @@ class SecureBundle:
             A SecureBundle instance.
         """
         return cls(
-            metadata=BundleMetadata.from_dict(data["metadata"]),  # type: ignore[arg-type]
-            # type: ignore[assignment]
+            metadata=BundleMetadata.from_dict(data["metadata"]),
             encrypted_payload=data["encrypted_payload"],
-            cpabe_policy=data.get("cpabe_policy"),  # type: ignore[arg-type]
-            signature=data.get("signature"),  # type: ignore[arg-type]
+            cpabe_policy=data.get("cpabe_policy"),
+            signature=data.get("signature"),
         )
 
 

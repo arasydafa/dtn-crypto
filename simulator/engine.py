@@ -74,11 +74,12 @@ class SimulationCancelledError(Exception):
     """Raised inside the engine when its cancel event is set."""
 
 
-def create_router(router_name: str) -> BaseRouter:
+def create_router(router_name: str, **params: Any) -> BaseRouter:
     """Create a routing algorithm instance by name.
 
     Args:
         router_name: One of "epidemic", "prophet", "spray".
+        **params: Constructor options of that router (e.g. ``aging_interval`` for PRoPHET).
 
     Returns:
         A BaseRouter subclass instance.
@@ -93,7 +94,7 @@ def create_router(router_name: str) -> BaseRouter:
     }
     if router_name not in routers:
         raise ValueError(f"Unknown router: '{router_name}'. Available: {', '.join(routers.keys())}")
-    return routers[router_name]()
+    return routers[router_name](**params)
 
 
 class SimulationEngine:
@@ -1053,12 +1054,17 @@ class SimulationEngine:
 
         # Compute and export metrics
         metrics = self._metrics.compute_metrics()
+        metrics.cpabe_backend = self._cpabe_backend if self._crypto is not None else "none"
         wall_elapsed = wallclock.perf_counter() - wall_start
 
         self._print(f"\n{'=' * 60}")
         self._print(f"Simulation Complete -- {self.router.name.upper()}")
         self._print(f"{'=' * 60}")
         self._print(f"  Wall-clock time:    {wall_elapsed:.2f}s")
+        if metrics.cpabe_backend == "simulated":
+            self._print("  CP-ABE backend:     simulated (research stand-in, NOT secure)")
+        elif metrics.cpabe_backend != "none":
+            self._print(f"  CP-ABE backend:     {metrics.cpabe_backend} (real, research-grade)")
         self._print(f"  Events processed:   {processed}")
         self._print(f"  Bundles created:    {metrics.total_bundles}")
         self._print(f"  Bundles delivered:  {metrics.delivered_bundles}")

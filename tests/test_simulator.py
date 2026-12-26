@@ -598,3 +598,21 @@ def test_the_mars_example_plan_loads_and_crosses_the_delay(
         )
         >= 720
     )
+
+
+def test_results_say_which_cpabe_backend_produced_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A result from the insecure stand-in must be recognisable as such in every export."""
+    import csv
+    import json
+
+    plan = [{"node_a": "node-0", "node_b": "node-1", "start": 10, "end": 60}]
+    engine = _plan_engine(tmp_path, plan, nodes=2, message_rate=2.0)
+    engine._verbose = True
+    metrics = engine.run()
+    assert metrics.cpabe_backend == "simulated"
+    data = json.loads(next(tmp_path.glob("results_*.json")).read_text())
+    assert data["cpabe_backend"] == "simulated" and data["cpabe_secure"] is False
+    row = next(csv.DictReader(next(tmp_path.glob("results_*.csv")).open()))
+    assert row["cpabe_backend"] == "simulated"

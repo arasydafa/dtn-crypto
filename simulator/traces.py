@@ -34,6 +34,7 @@ from __future__ import annotations
 import csv
 import io
 from dataclasses import dataclass, field
+from typing import Any
 
 _HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "node_a": ("node_a", "a", "src", "from", "id1", "host1", "node1"),
@@ -258,10 +259,12 @@ def parse_contact_trace(
     if not lines:
         raise ValueError("trace contains no contacts")
     detected = _detect(lines[0][1]) if fmt == "auto" else fmt
+    raw: list[Any]
     if detected == "snapshots":
         raw = _parse_snapshots(lines, resolution)
     else:
-        raw = {"one": _parse_one, "csv": _parse_csv, "table": _parse_table}[detected](lines)
+        parsers: dict[str, Any] = {"one": _parse_one, "csv": _parse_csv, "table": _parse_table}
+        raw = parsers[detected](lines)
 
     skipped = 0
     kept = []

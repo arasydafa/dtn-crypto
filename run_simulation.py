@@ -125,6 +125,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--prophet-aging-interval",
+        type=float,
+        default=30.0,
+        help=(
+            "Seconds per PRoPHET ageing step (default: 30). Predictabilities decay by "
+            "gamma per step, so on traces with long quiet periods (nights) a larger "
+            "interval keeps the contact history"
+        ),
+    )
+    parser.add_argument(
         "--trace-resolution",
         type=float,
         default=20.0,
@@ -265,6 +275,11 @@ def _load_custom_payload(args: argparse.Namespace) -> bytes | None:
     return None
 
 
+def router_options(args: argparse.Namespace) -> dict[str, dict[str, float]]:
+    """Per-router constructor options taken from the command line."""
+    return {"prophet": {"aging_interval": args.prophet_aging_interval}}
+
+
 def build_config(args: argparse.Namespace) -> dict | None:
     """Build the scenario config from ``--config`` and ``--contact-plan``.
 
@@ -324,7 +339,7 @@ def run_single(args: argparse.Namespace) -> SimulationMetrics:
     config = build_config(args)
 
     custom_payload = _load_custom_payload(args)
-    router = create_router(args.router)
+    router = create_router(args.router, **router_options(args).get(args.router, {}))
 
     engine = SimulationEngine(
         router=router,
@@ -363,7 +378,7 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
     custom_payload = _load_custom_payload(args)
 
     for router_name in router_names:
-        router = create_router(router_name)
+        router = create_router(router_name, **router_options(args).get(router_name, {}))
 
         engine = SimulationEngine(
             router=router,
@@ -417,6 +432,7 @@ def run_batch_mode(args: argparse.Namespace) -> None:
         cpabe_backend=args.cpabe_backend,
         attack=args.attack,
         attacker_fraction=args.attacker_fraction,
+        router_params=router_options(args),
     )
     print(file=sys.stderr)
     print(format_batch_table(summarize_batch(results), len(seeds)))
