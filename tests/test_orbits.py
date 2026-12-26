@@ -52,3 +52,12 @@ def test_the_plan_loads_into_the_simulator() -> None:
     assert events
     deep = [e for e in events if {e.node_a, e.node_b} == {"node-1", "node-2"}]
     assert deep and all(e.delay_s and e.delay_s > 100 for e in deep)
+
+
+def test_the_checked_in_plan_is_current() -> None:
+    """scenarios/mars_relay_computed.json is what the generator makes with its defaults."""
+    import json
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parent.parent / "scenarios" / "mars_relay_computed.json"
+    assert json.loads(path.read_text())["contacts"] == build_mars_relay_plan(86_400)

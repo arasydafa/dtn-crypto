@@ -1,0 +1,205 @@
+{
+ "_comment": "Computed from simplified circular coplanar orbits (simulator/orbits.py): node-0 Mars rover, node-1 orbiter, node-2 Earth. Not mission planning data.",
+ "contacts": [
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 0.0,
+   "end": 400.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 1250.0,
+   "end": 5840.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 7310.0,
+   "end": 8090.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 8330.0,
+   "end": 12920.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 15010.0,
+   "end": 15790.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 15420.0,
+   "end": 20000.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 22500.0,
+   "end": 27080.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 22710.0,
+   "end": 23490.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 29580.0,
+   "end": 34170.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 30400.0,
+   "end": 31190.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 36660.0,
+   "end": 41250.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 38100.0,
+   "end": 38880.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 43740.0,
+   "end": 48330.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 45800.0,
+   "end": 46580.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 50830.0,
+   "end": 55410.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 53500.0,
+   "end": 54280.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 57910.0,
+   "end": 62490.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 61190.0,
+   "end": 61980.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 64990.0,
+   "end": 69580.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 68890.0,
+   "end": 69670.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 72070.0,
+   "end": 76660.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 76590.0,
+   "end": 77370.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 79150.0,
+   "end": 83740.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  },
+  {
+   "node_a": "node-0",
+   "node_b": "node-1",
+   "start": 84290.0,
+   "end": 85070.0,
+   "bandwidth_bps": 256000,
+   "delay_s": 0.001
+  },
+  {
+   "node_a": "node-1",
+   "node_b": "node-2",
+   "start": 86240.0,
+   "end": 86400.0,
+   "bandwidth_bps": 500000,
+   "delay_s": 261.5
+  }
+ ]
+}
