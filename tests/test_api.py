@@ -33,7 +33,7 @@ class TestHealthEndpoint:
         """Health endpoint includes version string."""
         resp = client.get("/health")
         data = resp.json()
-        assert data["version"] == "0.2.0"
+        assert data["version"] == "0.3.0"
 
 
 class TestScenariosEndpoint:

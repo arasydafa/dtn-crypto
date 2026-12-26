@@ -4,6 +4,8 @@ All notable changes to the DTN Crypto Simulator project.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 - **Contact plans and the `cgr` router in the API and web UI**: `contact_plan` in `POST /simulate` (validated, 422 on bad node ids or windows), a Contact plan section in the sidebar (paste JSON, including the output of `make_orbital_plan.py`)
 - **Orbital contact plans** (`simulator/orbits.py`, `scripts/make_orbital_plan.py`): a Mars relay plan computed from simplified circular orbits (rover passes, planet occultation, solar conjunction, Earth-Mars light time as per-contact delay), and a small contact-plan router `cgr` (earliest arrival, not the CCSDS CGR specification). See `docs/simulator/orbital-plans.md`
