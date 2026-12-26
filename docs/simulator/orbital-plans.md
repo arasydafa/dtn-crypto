@@ -13,6 +13,8 @@ python run_simulation.py --nodes 3 --duration 172800 --message-rate 0.2 \
     --contact-plan scenarios/mars_relay_computed.json --compare --runs 5
 ```
 
+A one-day plan generated with the defaults is checked in as `scenarios/mars_relay_computed.json`.
+
 Nodes: `node-0` a Mars rover on the equator, `node-1` an orbiter (400 km, about 118 min period), `node-2` the Earth station.
 
 | Option | Meaning |

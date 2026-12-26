@@ -360,6 +360,7 @@ except BundleAuthenticationError:
 | **Epidemic** | Flood-based replication to all contacts | Buffer size limit |
 | **PRoPHET** | Probabilistic routing with predictability aging (`gamma^k`) and transitivity (`beta * P(a,b) * P(b,c)`) | P_init, gamma, beta |
 | **Spray-and-Wait** | Binary spray mode with `floor(n/2)` token splitting, then wait for direct delivery | L (initial copies) |
+| **CGR** (small version) | Needs a known contact plan: forwards along the earliest-arrival route, not the CCSDS specification | none |
 
 ### Preset Scenarios
 
@@ -403,6 +404,13 @@ python run_simulation.py --nodes 4 --duration 3600 --contact-plan scenarios/cont
 ```
 
 Node ids are `node-0` … `node-<N-1>`. Contacts after the simulation duration are dropped, and a contact that outlasts it is clipped. Forwarding is continuous: bundles are offered when a contact starts, and again whenever a node creates or receives a bundle while a contact is up, so a bundle can cross several links of an overlapping window. In-flight copies are tracked so the same bundle is never sent to a peer twice.
+
+To compute a plan from orbital geometry instead of writing one by hand, `scripts/make_orbital_plan.py` builds a Mars relay (rover, orbiter, Earth) from simplified circular orbits, with the Earth-Mars light time as each contact's delay, and `--router cgr` routes over it. A ready one-day plan is in `scenarios/mars_relay_computed.json`. It is a teaching tool, not mission planning; see [Orbital Plans and CGR](docs/simulator/orbital-plans.md).
+
+```bash
+python run_simulation.py --nodes 3 --duration 86400 --message-rate 0.2 \
+    --contact-plan scenarios/mars_relay_computed.json --router cgr
+```
 
 ### Real Contact Traces
 
