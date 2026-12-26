@@ -177,6 +177,7 @@ def run_batch(
     results: dict[str, list[SimulationMetrics]] = {r: [] for r in routers}
     total = len(routers) * len(seed_list)
     done = 0
+    key_pool: list[tuple[Any, Any]] = []  # RSA keys are generated once per batch, not per run
     with tempfile.TemporaryDirectory(prefix="dtn-batch-") as scratch:
         for seed in seed_list:
             for name in routers:
@@ -193,6 +194,7 @@ def run_batch(
                     cpabe_backend=cpabe_backend,
                     attack=attack,
                     attacker_fraction=attacker_fraction,
+                    rsa_key_pool=key_pool,
                 )
                 with contextlib.redirect_stdout(io.StringIO()):
                     results[name].append(engine.run())

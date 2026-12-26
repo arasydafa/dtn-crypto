@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import Any
 
 from dtn_crypto.bundle import (
     BundleAuthenticationError,
@@ -65,13 +66,20 @@ class CryptoLayer:
         self,
         attribute_assignments: dict[str, list[str]] | None = None,
         cpabe_backend: str = "simulated",
+        rsa_key_pool: list[tuple[Any, Any]] | None = None,
     ) -> None:
         """Initialize the crypto layer.
 
         Args:
             attribute_assignments: Optional per-node attribute overrides.
             cpabe_backend: ``"simulated"`` (fast, not secure) or ``"bsw07"`` (real CP-ABE).
+            rsa_key_pool: Optional list of RSA key pairs shared between several
+                simulations (batch runs). Node *i* gets pool entry *i*; missing entries
+                are generated and appended. Keys only identify nodes here and do not
+                change any result, but a shared pool is for simulation only.
         """
+        self._rsa_key_pool = rsa_key_pool
+        self._keys_issued = 0
         self._cpabe_service = get_cpabe_service(cpabe_backend)
         self._master_key: CPABEMasterKey
         self._public_params: CPABEPublicParams
@@ -86,7 +94,14 @@ class CryptoLayer:
             node: The node to set up keys for.
         """
         # Generate RSA key pair
-        priv, pub = generate_rsa_keypair(key_size=2048)
+        pool = self._rsa_key_pool
+        if pool is not None and self._keys_issued < len(pool):
+            priv, pub = pool[self._keys_issued]
+        else:
+            priv, pub = generate_rsa_keypair(key_size=2048)
+            if pool is not None:
+                pool.append((priv, pub))
+        self._keys_issued += 1
         node.rsa_private_key = priv
         node.rsa_public_key = pub
 
