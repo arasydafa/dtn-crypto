@@ -11,7 +11,8 @@ Configuration for running a DTN simulation.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `router` | string | `"epidemic"` | Routing algorithm: epidemic, prophet, spray |
+| `router` | string | `"epidemic"` | Routing algorithm: epidemic, prophet, spray, cgr (cgr needs `contact_plan`) |
+| `contact_plan` | list | `null` | Scheduled contacts `{node_a, node_b, start, end, bandwidth_bps?, delay_s?}` (up to 5000) used instead of random ones; node ids are `node-0` ... `node-<nodes-1>`; invalid plans return 422 |
 | `nodes` | int | `10` | Number of nodes (5-50) |
 | `duration` | int | `3600` | Simulation duration in seconds |
 | `scenario` | string | `"disaster"` | Preset scenario |

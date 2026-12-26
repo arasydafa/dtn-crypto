@@ -11,6 +11,7 @@ import { Select, Slider, Textarea, Input, Button, Badge, Accordion } from "@omeg
 import { Settings, FileText, Layers, Package, Download, ShieldCheck } from "lucide-react";
 import type { SimulationConfig, BundleDetail, InspectorTarget } from "../types";
 import FileUpload from "./FileUpload";
+import ContactPlanInput from "./ContactPlanInput";
 import { useState } from "react";
 
 /** Props for the Sidebar component. */
@@ -186,6 +187,7 @@ export default function Sidebar({
                     <option value="epidemic">Epidemic (Flood)</option>
                     <option value="prophet">PRoPHET (Probabilistic)</option>
                     <option value="spray">Spray-and-Wait (Binary)</option>
+                    <option value="cgr">CGR (needs a contact plan)</option>
                 </Select>
 
                 <Slider
@@ -301,6 +303,16 @@ export default function Sidebar({
                     currentPayload={config.payload_text}
                 />
                             </div>
+                        ),
+                    },
+                    {
+                        id: "contact-plan",
+                        title: "Contact plan",
+                        content: (
+                            <ContactPlanInput
+                                plan={config.contact_plan}
+                                onChange={(contact_plan) => onConfigChange({ contact_plan })}
+                            />
                         ),
                     },
                     {

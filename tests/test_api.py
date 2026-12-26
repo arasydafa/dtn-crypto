@@ -525,3 +525,29 @@ class TestConfigErrorsExplainThemselves:
             error = ws.receive_json()["error"]
         assert "nodes <= 20" in error and "duration <= 1800" in error and "bsw07" in error
         assert "Value error" not in error  # no pydantic noise
+
+
+_PLAN = [
+    {"node_a": "node-0", "node_b": "node-1", "start": 100, "end": 400},
+    {"node_a": "node-1", "node_b": "node-2", "start": 600, "end": 900, "delay_s": 2},
+]
+_BASE = {"nodes": 3, "duration": 1200, "message_rate": 0.5, "seed": 3}
+
+
+class TestContactPlan:
+    def test_cgr_over_a_plan(self) -> None:
+        resp = client.post("/simulate", json={**_BASE, "router": "cgr", "contact_plan": _PLAN})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["metrics"]["router_name"] == "cgr"
+
+    def test_cgr_without_a_plan_is_rejected(self) -> None:
+        assert client.post("/simulate", json={**_BASE, "router": "cgr"}).status_code == 422
+
+    def test_plan_with_unknown_node_is_rejected(self) -> None:
+        bad = [{"node_a": "node-0", "node_b": "node-9", "start": 1, "end": 5}]
+        resp = client.post("/simulate", json={**_BASE, "contact_plan": bad})
+        assert resp.status_code == 422
+
+    def test_other_routers_accept_a_plan(self) -> None:
+        resp = client.post("/simulate", json={**_BASE, "contact_plan": _PLAN})
+        assert resp.status_code == 200

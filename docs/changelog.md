@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **Contact plans and the `cgr` router in the API and web UI**: `contact_plan` in `POST /simulate` (validated, 422 on bad node ids or windows), a Contact plan section in the sidebar (paste JSON, including the output of `make_orbital_plan.py`)
 - **Orbital contact plans** (`simulator/orbits.py`, `scripts/make_orbital_plan.py`): a Mars relay plan computed from simplified circular orbits (rover passes, planet occultation, solar conjunction, Earth-Mars light time as per-contact delay), and a small contact-plan router `cgr` (earliest arrival, not the CCSDS CGR specification). See `docs/simulator/orbital-plans.md`
 - **Compact binary CP-ABE ciphertext** (`CPABECiphertext.to_bytes()/from_bytes()`): about 40% smaller than the JSON form inside the encrypted layer (bundles about 860 B instead of 950 B for a short message); the JSON form is still accepted when reading
 - References page with verified citations (`docs/references.md`), `THIRD_PARTY_NOTICES.md` and `CITATION.cff`
@@ -28,6 +29,7 @@ All notable changes to the DTN Crypto Simulator project.
 - Simulator invariant tests (`tests/test_simulator.py`)
 
 ### Changed
+- Performance: node buffers are indexed by bundle id (about 5x faster runs), batches share RSA keys between runs (about a third less time), JSON export is about 20x faster, and the charts panel loads on demand (first bundle 539 kB to 327 kB)
 - **Continuous forwarding**: bundles created or received while a contact is up are forwarded immediately (previously they waited for the next contact start). In-flight copies are tracked to avoid duplicate sends, and PRoPHET gains a `plan()` step that does not re-update predictabilities. On the preset scenarios average latency drops by roughly 40-50% and delivery ratio rises slightly
 - **Simulation results change** (more faithful): a contact now carries at most bandwidth × duration bytes per direction, `max_hop_count` is enforced, delivered bundles are evicted from the destination and never accepted twice, expiry purges every node's copy, and Spray-and-Wait tokens are only spent on successful transfers
 - Bundle ids are deterministic per run (same seed, same ids)
