@@ -64,6 +64,18 @@ What this shows:
 * **Epidemic is never the best.** In the office trace it is almost level with PRoPHET (PRoPHET is even 0.005 lower).
 * **Plausible reasons (hypotheses, not tested here):** in the schools the same people meet again and again within classes, which gives PRoPHET's contact history something to learn; at the conference mixing is more uniform and Spray's fast, bounded spreading wins; the office trace is sparse over many days and PRoPHET forwards very little (about 700 transfers per run against about 7,900 for Spray).
 
+### Does PRoPHET's ageing change the ranking?
+
+PRoPHET forgets: each ageing step (30 s by default) multiplies every predictability by 0.98, so on traces with long quiet periods such as nights the default wipes its history. The step is set with `--prophet-aging-interval`. Delivery ratio of PRoPHET with three steps against Spray-and-Wait (5 paired seeds, mean ± 95% CI):
+
+| Trace | Spray-and-Wait | PRoPHET, 30 s (default) | PRoPHET, 600 s | PRoPHET, 3600 s |
+|---|---|---|---|---|
+| Primary school | 0.222 ± 0.015 | 0.237 ± 0.011 | 0.256 ± 0.011 | **0.259 ± 0.012** |
+| High school | 0.130 ± 0.008 | **0.201 ± 0.007** | 0.154 ± 0.005 | 0.154 ± 0.005 |
+| Hospital ward | **0.195 ± 0.009** | 0.188 ± 0.007 | 0.181 ± 0.008 | 0.189 ± 0.010 |
+
+PRoPHET beats Spray-and-Wait on both schools with every ageing step, so that conclusion does not depend on the default; the hospital stays a tie. The best step differs by trace (longer at the primary school, the default at the high school), so the PRoPHET numbers elsewhere on this page are for the default and are not tuned.
+
 Reproduce a row with, for example:
 
 ```bash
