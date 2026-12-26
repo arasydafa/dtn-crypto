@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from typing import Any
 
 from simulator.batch import (
     export_batch_csv,
@@ -386,6 +387,7 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
 
     custom_payload = _load_custom_payload(args)
 
+    key_pool: list[tuple[Any, Any]] = []  # one set of RSA keys for all routers of this seed
     for router_name in router_names:
         router = create_router(router_name, **router_options(args).get(router_name, {}))
 
@@ -402,6 +404,7 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
             cpabe_backend=args.cpabe_backend,
             attack=args.attack,
             attacker_fraction=args.attacker_fraction,
+            rsa_key_pool=key_pool,
         )
 
         metrics = engine.run()

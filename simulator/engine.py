@@ -118,6 +118,8 @@ class SimulationEngine:
         event_callback: Optional callback for live event streaming.
         enable_pcap: If True, write BPv7 frames to a PCAP file.
         live_udp: If True, also send live UDP packets on localhost.
+        rsa_key_pool: RSA key pairs shared between runs (used by batches to avoid
+            regenerating keys); see ``CryptoLayer``.
     """
 
     def __init__(
@@ -140,6 +142,7 @@ class SimulationEngine:
         attackers: dict[str, str] | None = None,
         attack: str | None = None,
         attacker_fraction: float = 0.2,
+        rsa_key_pool: list[tuple[Any, Any]] | None = None,
     ) -> None:
         """Initialize the simulation engine.
 
@@ -170,6 +173,7 @@ class SimulationEngine:
             attacker_fraction: Fraction of nodes compromised when ``attack`` is set.
         """
         self.router = router
+        self._rsa_key_pool = rsa_key_pool
         self.seed = seed
         self.output_path = output_path
         self._rng = random.Random(seed)
@@ -359,7 +363,9 @@ class SimulationEngine:
         attr_assignments = assign_node_attributes(self.num_nodes, scenario_attrs, self.seed)
 
         self._crypto = CryptoLayer(
-            attribute_assignments=attr_assignments, cpabe_backend=self._cpabe_backend
+            attribute_assignments=attr_assignments,
+            cpabe_backend=self._cpabe_backend,
+            rsa_key_pool=self._rsa_key_pool,
         )
 
         for i in range(self.num_nodes):

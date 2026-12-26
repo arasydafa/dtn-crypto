@@ -640,3 +640,21 @@ def test_has_bundle_follows_add_and_remove() -> None:
     assert node.remove_bundle("x") is b
     assert not node.has_bundle("x")
     assert node.remove_bundle("x") is None
+
+
+def test_a_shared_key_pool_gives_the_same_results_and_reuses_keys(tmp_path: Path) -> None:
+    plan = [{"node_a": "node-0", "node_b": "node-1", "start": 10, "end": 60}]
+    pool: list[tuple[Any, Any]] = []
+    first = _plan_engine(tmp_path / "a", plan, nodes=2, rsa_key_pool=pool)
+    m1 = first.run()
+    keys = list(pool)
+    assert len(keys) == 2
+    second = _plan_engine(tmp_path / "b", plan, nodes=2, rsa_key_pool=pool)
+    m2 = second.run()
+    assert pool == keys, "no new keys were generated"
+    plain = _plan_engine(tmp_path / "c", plan, nodes=2).run()
+    assert (m1.delivered_bundles, m1.total_transfers) == (m2.delivered_bundles, m2.total_transfers)
+    assert (m1.delivered_bundles, m1.total_transfers) == (
+        plain.delivered_bundles,
+        plain.total_transfers,
+    )
