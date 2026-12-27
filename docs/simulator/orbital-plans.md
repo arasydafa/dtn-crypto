@@ -32,9 +32,9 @@ What is computed:
 
 `--router cgr` runs an earliest-arrival search (Dijkstra over contact windows plus propagation delay) for every bundle and forwards it only to the peer that is the first hop of the best route. It needs a known plan (`--contact-plan` or `--contact-trace`); with `--compare` it is added as a fourth router when a plan is given.
 
-It is a small relative of Contact Graph Routing, not the CCSDS specification: it ignores link capacity and queued backlog, keeps no route lists, applies no anti-loop rules, and treats contacts as undirected.
+It is a small relative of Contact Graph Routing, not the CCSDS specification: it keeps no route lists, applies no anti-loop rules, and treats contacts as undirected. It does model what a contact can carry: a contact is a serial link per direction, a bundle needs `size * 8 / bandwidth` seconds of it, and bytes already committed to a contact queue ahead of later bundles. A contact that cannot finish sending a bundle before it ends is not used for it, a busy contact delays routes through it, and the most urgent (then oldest) bundles are handled first. Reservations are released when a transfer is refused.
 
-On the three-node Mars chain all routers deliver about the same share of bundles (5 seeds, 2 days): the topology has one path, so flooding finds it too. The difference is in transfers (`cgr` 703 vs 786 for Epidemic, about 10% fewer). Expect `cgr` to matter on larger plans with several alternative routes.
+On the three-node Mars chain all routers deliver about the same share of bundles (5 seeds, 2 days): the topology has one path, so flooding finds it too. The difference is in transfers (`cgr` 703 vs 786 for Epidemic, about 10% fewer). Expect `cgr` to matter on larger plans with several alternative routes. With the links throttled to 1.5 kbps and 3 messages a minute (4 seeds, one day), the capacity model changes little on this chain: 11.9 % delivered against 11.7 % without it (inside the noise), against 10.9 % for Epidemic, with 687 transfers against 739. Do not read that as a win; it shows the model is consistent, not that it pays off on a single path.
 
 ## Limits
 

@@ -79,3 +79,77 @@ def test_engine_delivers_over_a_two_hop_plan_with_few_transfers(tmp_path) -> Non
         results[name] = engine.run()
     assert results["cgr"].delivered_bundles > 0
     assert results["cgr"].total_transfers <= results["epidemic"].total_transfers
+
+
+def _plan_with_rates(rate_bps: float, windows: list[tuple[float, float]]) -> CGRRouter:
+    r = CGRRouter()
+    r.set_contact_plan(
+        [
+            ContactEvent(
+                time=a, node_a="node-0", node_b="node-1", duration=b - a, bandwidth_bps=rate_bps
+            )
+            for a, b in windows
+        ]
+    )
+    return r
+
+
+def test_transmission_time_counts_towards_arrival() -> None:
+    r = _plan_with_rates(8000, [(0, 100)])  # 1000 B/s
+    assert r.next_hop("node-0", "node-1", 0, size_bytes=3000) == ("node-1", 3.0)
+
+
+def test_a_bundle_that_cannot_finish_before_the_contact_ends_is_not_routed_there() -> None:
+    r = _plan_with_rates(8000, [(0, 2)])  # only 2000 bytes fit
+    assert r.next_hop("node-0", "node-1", 0, size_bytes=3000) is None
+    assert r.next_hop("node-0", "node-1", 0, size_bytes=2000) is not None
+
+
+def test_a_busy_contact_pushes_later_bundles_to_a_later_contact() -> None:
+    r = _plan_with_rates(8000, [(0, 100), (200, 400)])  # 100 kB then 200 kB
+    first = r.route("node-0", "node-1", 0, size_bytes=60_000)
+    assert first is not None and first[2][0] == 0
+    r._reserved[first[2]] = 60_000  # what _push does on committing the bundle
+    second = r.route("node-0", "node-1", 0, size_bytes=60_000)
+    assert second is not None and second[2][0] == 1  # 60 s + 60 s would overrun the first window
+    assert second[1] > 200
+
+
+def test_failed_transfers_release_their_reservation() -> None:
+    from simulator.models import Node, SimBundle
+
+    r = _plan_with_rates(8000, [(0, 100)])
+    a, b = Node(node_id="node-0", buffer_size=10), Node(node_id="node-1", buffer_size=10)
+    bundle = SimBundle(
+        bundle_id="x", source="node-0", destination="node-1", payload_size_bytes=4000
+    )
+    a.add_bundle(bundle)
+    transfers = r.on_contact(a, b, 1.0)
+    assert len(transfers) == 1 and r._reserved[(0, "node-0")] == 4000
+    r.on_transfer_result(a, b, transfers[0][2], False)
+    assert r._reserved[(0, "node-0")] == 0
+    transfers = r.on_contact(a, b, 2.0)
+    r.on_transfer_result(a, b, transfers[0][2], True)
+    assert r._reserved[(0, "node-0")] == 4000  # kept: the bytes were sent
+
+
+def test_urgent_bundles_go_first_when_the_contact_cannot_carry_everything() -> None:
+    from simulator.models import Node, SimBundle
+
+    r = _plan_with_rates(8000, [(0, 5)])  # 5000 bytes: room for one of two 4000 B bundles
+    a, b = Node(node_id="node-0", buffer_size=10), Node(node_id="node-1", buffer_size=10)
+    old = SimBundle(
+        bundle_id="old", source="node-0", destination="node-1", payload_size_bytes=4000, priority=1
+    )
+    urgent = SimBundle(
+        bundle_id="urgent",
+        source="node-0",
+        destination="node-1",
+        payload_size_bytes=4000,
+        priority=3,
+        creation_time=9.0,
+    )
+    a.add_bundle(old)
+    a.add_bundle(urgent)
+    sent = [t[2].bundle_id for t in r.on_contact(a, b, 0.0)]
+    assert sent == ["urgent"]
