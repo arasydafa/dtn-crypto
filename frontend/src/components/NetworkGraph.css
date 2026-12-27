@@ -39,6 +39,8 @@
 }
 /* Rings must stay readable on both themes: navy is invisible on the dark canvas. */
 .dtn-source-ring { stroke: var(--ot-navy); }
+.dtn-compromised-ring { stroke: #dc2626; stroke-width: 2.5; }
+html.dark .dtn-compromised-ring { stroke: #f87171; }
 .dtn-relay-ring { stroke: #b45309; stroke-dasharray: 4, 3; }
 .dtn-destination-ring { stroke: var(--ot-success); }
 html.dark .dtn-source-ring { stroke: #7db4ff; }
