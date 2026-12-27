@@ -83,3 +83,13 @@ def test_cli_runs_mode(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
 
 def test_cli_rejects_zero_runs() -> None:
     assert main(["--runs", "0"]) == 1
+
+
+def test_parallel_batch_gives_the_same_results_in_the_same_order() -> None:
+    kwargs = {"nodes": 6, "duration": 300, "message_rate": 1.0}
+    seeds = [1, 2, 3]
+    seq = run_batch(["epidemic", "spray"], "disaster", seeds, **kwargs)
+    par = run_batch(["epidemic", "spray"], "disaster", seeds, workers=2, **kwargs)
+    for name in seq:
+        key = lambda m: (m.delivered_bundles, m.total_bundles, m.total_transfers)  # noqa: E731
+        assert [key(m) for m in seq[name]] == [key(m) for m in par[name]]

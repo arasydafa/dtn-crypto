@@ -376,7 +376,7 @@ Compromise a fraction of the nodes (`--attack blackhole|tamper|forge|insider`, `
 
 ### Statistical Batch Runs
 
-A single seed says little: results vary a lot with the random contact schedule. Use `--runs` to repeat over consecutive seeds and report each metric as mean ± 95% confidence interval (Student-t). With `--compare`, all routers use the *same* seeds, so they face identical contacts and workloads (a paired comparison).
+A single seed says little: results vary a lot with the random contact schedule. Use `--runs` to repeat over consecutive seeds and report each metric as mean ± 95% confidence interval (Student-t). With `--compare`, all routers use the *same* seeds, so they face identical contacts and workloads (a paired comparison). Add `--workers N` to run the simulations in N processes; the results are identical, only faster.
 
 ```bash
 python run_simulation.py --compare --runs 10 --scenario disaster --nodes 20 --duration 3600

@@ -72,6 +72,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Run batch simulations (--runs > 1 or --compare) in this many processes (default: 1)",
+    )
+    parser.add_argument(
         "--nodes",
         type=int,
         default=10,
@@ -450,6 +456,7 @@ def run_batch_mode(args: argparse.Namespace) -> None:
         attack=args.attack,
         attacker_fraction=args.attacker_fraction,
         router_params=router_options(args),
+        workers=args.workers,
     )
     print(file=sys.stderr)
     print(format_batch_table(summarize_batch(results), len(seeds)))
