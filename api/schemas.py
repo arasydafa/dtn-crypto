@@ -74,7 +74,7 @@ class SimulationConfig(BaseModel):
         default=False,
         description=(
             "Every bundle is a group bundle: CP-ABE only, readable by every node whose "
-            "attributes satisfy the policy. Epidemic router only. With the simulated CP-ABE "
+            "attributes satisfy the policy. Epidemic or Spray-and-Wait router only. With the simulated CP-ABE "
             "backend such bundles are NOT confidential."
         ),
     )
@@ -87,8 +87,8 @@ class SimulationConfig(BaseModel):
     @model_validator(mode="after")
     def _check_contact_plan(self) -> SimulationConfig:
         """Validate the plan against the node count; the cgr router needs one."""
-        if self.group_bundles and self.router != "epidemic":
-            raise ValueError("group bundles can only be carried by the epidemic router")
+        if self.group_bundles and self.router not in ("epidemic", "spray"):
+            raise ValueError("group bundles can only be carried by the epidemic or spray router")
         if self.group_bundles and self.attack == "forge":
             raise ValueError("the forge attack is not supported with group bundles")
         if self.router == "cgr" and not self.contact_plan:

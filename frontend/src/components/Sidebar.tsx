@@ -235,7 +235,7 @@ export default function Sidebar({
                         <span className="text-ot-text">Group bundles</span>
                         <br />
                         One CP-ABE ciphertext for everyone whose attributes satisfy the policy.
-                        Epidemic router only. Not confidential with the simulated CP-ABE.
+                        Epidemic or Spray-and-Wait only. Not confidential with the simulated CP-ABE.
                     </span>
                 </label>
                 <Notes notes={notes.filter((n) => n.field === "router")} onApply={onConfigChange} />

@@ -126,8 +126,8 @@ class SimulationEngine:
             instead of leaving that to the destination. Off by default.
         group_bundles: If True, every bundle is a *group* bundle: CP-ABE only (no
             per-destination outer layer), addressed to everyone whose attributes satisfy
-            the policy. Reach is reported separately in ``metrics.group``. Epidemic routing
-            only; not combined with the ``forge`` attack.
+            the policy. Reach is reported separately in ``metrics.group``. Epidemic or
+            Spray-and-Wait routing only; not combined with the ``forge`` attack.
     """
 
     def __init__(
@@ -223,10 +223,11 @@ class SimulationEngine:
             self._attackers = assign_attackers(self.num_nodes, attack, attacker_fraction, seed)
 
         if group_bundles:
-            if not isinstance(router, EpidemicRouter):
+            if not isinstance(router, EpidemicRouter | SprayAndWaitRouter):
                 raise ValueError(
-                    "group bundles are addressed to a policy, not a node: only the epidemic "
-                    f"router can carry them (got {router.name!r})"
+                    "group bundles are addressed to a policy, not a node, so only routers that "
+                    "do not route towards a destination can carry them: epidemic or spray "
+                    f"(got {router.name!r})"
                 )
             if "forge" in self._attackers.values():
                 raise ValueError("the forge attack is not supported with group bundles")
@@ -800,6 +801,8 @@ class SimulationEngine:
             mode="group",
             eligible=eligible,
         )
+        if isinstance(self.router, SprayAndWaitRouter):
+            self.router.init_bundle_tokens(bundle)
         if self._crypto is not None:
             self._crypto.encrypt_group_bundle(bundle, source_node)
         self._set_wire_size(bundle)

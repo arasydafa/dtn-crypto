@@ -187,7 +187,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help=(
             "Every bundle is a group bundle: CP-ABE only, readable by every node whose "
-            "attributes satisfy the policy (epidemic router only). Confidentiality then rests "
+            "attributes satisfy the policy (epidemic or spray router only). Confidentiality then rests "
             "entirely on CP-ABE, so use --cpabe-backend bsw07 for any security claim"
         ),
     )

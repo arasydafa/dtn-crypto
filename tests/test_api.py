@@ -596,5 +596,8 @@ def test_group_bundles_through_the_api() -> None:
     assert ok.status_code == 200, ok.text
     g = ok.json()["metrics"]["group"]
     assert g["bundles"] > 0 and 0 < g["reach_ratio"] <= 1
-    bad = client.post("/simulate", json={"group_bundles": True, "router": "spray"})
+    assert (
+        client.post("/simulate", json={"group_bundles": True, "router": "spray"}).status_code == 200
+    )
+    bad = client.post("/simulate", json={"group_bundles": True, "router": "prophet"})
     assert bad.status_code == 422

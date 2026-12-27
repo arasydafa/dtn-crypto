@@ -76,7 +76,7 @@ export interface SimulationConfig {
     /** Honest nodes check the source signature of every copy they receive and refuse bad ones (instead of only the destination). */
     relay_verify?: boolean;
 
-    /** Every bundle is a group bundle (CP-ABE only, readable by everyone whose attributes satisfy the policy). Epidemic router only. */
+    /** Every bundle is a group bundle (CP-ABE only, readable by everyone whose attributes satisfy the policy). Epidemic or Spray-and-Wait router only. */
     group_bundles?: boolean;
 
     /** Scheduled contacts instead of random ones (node ids `node-0` ... `node-<nodes-1>`). */
