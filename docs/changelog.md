@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- Relay-side signature checks evaluated on two real traces (conference, workplace; tamper 20 %): equal or higher delivery and fewer transfers for every router, but a much smaller effect than in the synthetic scenario; see `docs/simulator/attacks.md`
 - `cgr` router now models transmission time, contact capacity and the queue ahead on each contact (urgent bundles first, reservations released when a transfer is refused); still not the CCSDS specification
 - Group bundles can also be carried by Spray-and-Wait (a limited number of copies, no direct-delivery phase); PRoPHET and CGR still refuse them
 - **Cryptography in simulated time** (opt-in `--crypto-cpu-slowdown F`, API `crypto_cpu_slowdown`, UI field): fixed reference encrypt/decrypt times per CP-ABE backend, scaled by F, delay when a new bundle can be forwarded and when a delivery completes. Off by default, results unchanged when off. See `docs/simulator/cli.md`
