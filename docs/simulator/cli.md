@@ -58,3 +58,18 @@ python run_simulation.py --router epidemic --nodes 10 --payload-file message.txt
 | `--payload-text` | string | `""` | Custom payload text |
 | `--payload-file` | string | `""` | Custom payload file path |
 | `--config` | string | `""` | Custom JSON config file |
+| `--crypto-cpu-slowdown` | float | `0` | Charge simulated time for encrypting and decrypting (see below); 0 = free |
+
+## Cryptography in simulated time
+
+By default cryptography costs nothing in simulated time: a bundle can be forwarded the instant it is created and counts as received the instant it arrives. `--crypto-cpu-slowdown F` (API `crypto_cpu_slowdown`) charges a fixed time instead: a new bundle can be forwarded only after its encryption time, and a delivery (or, for group bundles, a read) completes after the decryption time, which therefore shows up in the latency.
+
+The reference times are in `simulator/crypto_cost.py`, measured once with this library on a laptop (one 38-byte message, a two-attribute policy, pure-Python `py_ecc` for the real backends):
+
+| Backend | Encrypt | Decrypt |
+|---|---|---|
+| `simulated` | 0.4 ms | 0.4 ms |
+| `bsw07` (BLS12-381) | 85 ms | 380 ms |
+| `bsw07-bn254` | 55 ms | 575 ms |
+
+`F` multiplies them, so `F = 1` is that laptop and `F = 50` a processor 50 times slower (a flight computer can easily be 10 to 100 times slower). Fixed values rather than each run's measured time keep simulations reproducible. Example, 8 nodes, 900 s, real BSW07, seed 3: average latency 67.3 s with `F = 0`, 67.7 s with `F = 1` and 86.3 s with `F = 50`. Encryption mostly hides in the wait for the next contact; decryption is always on the path to the result.

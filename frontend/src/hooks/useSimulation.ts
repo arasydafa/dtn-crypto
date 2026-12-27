@@ -64,6 +64,7 @@ const defaultConfig: SimulationConfig = {
   attacker_fraction: 0.2,
   relay_verify: false,
   group_bundles: false,
+  crypto_cpu_slowdown: 0,
 };
 
 /** Empty metrics object returned before any simulation has run. */

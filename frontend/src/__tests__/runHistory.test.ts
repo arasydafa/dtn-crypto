@@ -35,3 +35,10 @@ describe("compareRuns", () => {
     expect(compareRuns(m({ delivery_ratio: 0.2 }), m({}))[0].tone).toBe("bad");
   });
 });
+
+describe("configLabel with crypto cost", () => {
+  it("mentions a crypto slowdown only when set", () => {
+    expect(configLabel(cfg)).not.toContain("crypto");
+    expect(configLabel({ ...cfg, crypto_cpu_slowdown: 50 })).toContain("crypto x50");
+  });
+});

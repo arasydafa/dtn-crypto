@@ -168,6 +168,7 @@ def _run_one(task: tuple[str, int, dict[str, Any], dict[str, Any]]) -> Simulatio
             rsa_key_pool=_KEY_POOL,
             relay_verify=common["relay_verify"],
             group_bundles=common["group_bundles"],
+            crypto_slowdown=common["crypto_slowdown"],
         )
         with contextlib.redirect_stdout(io.StringIO()):
             return engine.run()
@@ -189,6 +190,7 @@ def run_batch(
     workers: int = 1,
     relay_verify: bool = False,
     group_bundles: bool = False,
+    crypto_slowdown: float = 0.0,
 ) -> dict[str, list[SimulationMetrics]]:
     """Run every router on every seed.
 
@@ -209,6 +211,7 @@ def run_batch(
         relay_verify: Honest nodes check the source signature on every receipt (see
             ``SimulationEngine``).
         group_bundles: Send group bundles (see ``SimulationEngine``).
+        crypto_slowdown: Charge simulated time for cryptography (see ``SimulationEngine``).
         workers: Run this many simulations in parallel processes (default 1: in this
             process). Results are the same either way; ``progress`` is called as runs finish.
 
@@ -229,6 +232,7 @@ def run_batch(
         "attacker_fraction": attacker_fraction,
         "relay_verify": relay_verify,
         "group_bundles": group_bundles,
+        "crypto_slowdown": crypto_slowdown,
     }
     tasks = [
         (name, seed, (router_params or {}).get(name, {}), common)

@@ -183,6 +183,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--crypto-cpu-slowdown",
+        type=float,
+        default=0.0,
+        metavar="F",
+        help=(
+            "Charge simulated time for cryptography: encrypting delays a new bundle, decrypting "
+            "delays a delivery. Reference times (simulator/crypto_cost.py, measured on a laptop) "
+            "are multiplied by F to model a slower processor (default 0: cryptography is free)"
+        ),
+    )
+    parser.add_argument(
         "--group-bundles",
         action="store_true",
         help=(
@@ -389,6 +400,7 @@ def run_single(args: argparse.Namespace) -> SimulationMetrics:
         attacker_fraction=args.attacker_fraction,
         relay_verify=args.relay_verify,
         group_bundles=args.group_bundles,
+        crypto_slowdown=args.crypto_cpu_slowdown,
     )
 
     return engine.run()
@@ -431,6 +443,7 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
             attacker_fraction=args.attacker_fraction,
             relay_verify=args.relay_verify,
             group_bundles=args.group_bundles,
+            crypto_slowdown=args.crypto_cpu_slowdown,
             rsa_key_pool=key_pool,
         )
 
@@ -480,6 +493,7 @@ def run_batch_mode(args: argparse.Namespace) -> None:
         workers=args.workers,
         relay_verify=args.relay_verify,
         group_bundles=args.group_bundles,
+        crypto_slowdown=args.crypto_cpu_slowdown,
     )
     print(file=sys.stderr)
     print(format_batch_table(summarize_batch(results), len(seeds)))

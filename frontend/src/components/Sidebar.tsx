@@ -298,6 +298,21 @@ export default function Sidebar({
                 </Select>
                 <Notes notes={notes.filter((n) => n.field === "cpabe")} onApply={onConfigChange} />
 
+                <Input
+                    label="Crypto CPU slowdown (0 = free)"
+                    type="number"
+                    min={0}
+                    max={1000}
+                    value={String(config.crypto_cpu_slowdown ?? 0)}
+                    onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n) && n >= 0 && n <= 1000) onConfigChange({ crypto_cpu_slowdown: n });
+                    }}
+                />
+                <p className="text-[11px] text-ot-muted">
+                    Charges simulated time for encrypting and decrypting. 1 = this laptop; a flight computer may be 10-100x slower.
+                </p>
+
                 <Select
                     label="Simulated Attack"
                     value={config.attack ?? ""}

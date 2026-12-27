@@ -78,6 +78,16 @@ class SimulationConfig(BaseModel):
             "backend such bundles are NOT confidential."
         ),
     )
+    crypto_cpu_slowdown: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1000.0,
+        description=(
+            "Charge simulated time for cryptography (0 = free). Reference encrypt/decrypt "
+            "times of the chosen CP-ABE backend are multiplied by this factor to model a "
+            "slower processor."
+        ),
+    )
     payload_text: str | None = Field(
         default=None,
         max_length=1_048_576,
