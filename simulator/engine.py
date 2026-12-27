@@ -127,18 +127,13 @@ class SimulationEngine:
             instead of leaving that to the destination. Off by default.
         group_bundles: If True, every bundle is a *group* bundle: CP-ABE only (no
             per-destination outer layer), addressed to everyone whose attributes satisfy
-<<<<<<< HEAD
             the policy. Reach is reported separately in ``metrics.group``. Epidemic or
             Spray-and-Wait routing only; not combined with the ``forge`` attack.
-=======
-            the policy. Reach is reported separately in ``metrics.group``. Epidemic routing
-            only; not combined with the ``forge`` attack.
         crypto_slowdown: If above 0, charge simulated time for cryptography: a new bundle
             can be forwarded only after its encryption time, and a delivery completes after
             the decryption time. The reference times (see ``simulator.crypto_cost``) are
             multiplied by this factor, so it models a slower processor. 0 (default) means
             cryptography is free in simulated time, as before.
->>>>>>> 062e01e (feat: optional cryptography cost in simulated time)
     """
 
     def __init__(
