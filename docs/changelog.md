@@ -4,6 +4,8 @@ All notable changes to the DTN Crypto Simulator project.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
 ### Changed
 - **`cgr` is now single-copy** (the holder drops a bundle once the next hop accepted it, as CGR does) and a lot faster on dense traces (bounded search, cached routes; a 30,000 s primary-school run went from over 100 s to about 20 s). Results on the small Mars plan are unchanged; on the conference trace with 20 % tampering relays it delivered about 30-34 % against about 19-20 % when it kept every copy, with 11 k instead of 28 k transfers. It is an oracle (it knows all future contacts), so treat it as a reference
 
@@ -21,7 +23,6 @@ All notable changes to the DTN Crypto Simulator project.
 - Fixed a layout bug that made the page taller than the window and scroll the top bar away; Ctrl+R / Ctrl+S no longer fire while typing in a field
 
 ### Added
-- Group bundles can also be carried by Spray-and-Wait (a limited number of copies, no direct-delivery phase); PRoPHET and CGR still refuse them
 - Web UI: replay is a time slider (Space plays/pauses, Home/End jump) and the charts, gauge and event log follow the replay position instead of showing the end state; clicking an event-log row opens its bundle; the latency chart is plotted against simulated delivery time; graph nodes can be focused with Tab and opened with Enter
 - Web UI: compromised nodes are drawn with a red ring on the graph, the status line shows the share of simulated time elapsed while a run streams, and the Run button becomes Cancel while running
 - **Web UI: run history and baseline comparison.** The last 8 runs are kept; pin one and every later run shows its differences (ratio, readable share, latency, copies per delivery). The results bar says which settings produced the numbers and dims them when the sidebar has changed since. New Random seed field
