@@ -46,10 +46,10 @@ export function settingNotes(config: SimulationConfig): SettingNote[] {
       text: "CGR routes over a known contact plan: add one in the Contact plan section below.",
     });
   }
-  if (config.group_bundles && config.router !== "epidemic") {
+  if (config.group_bundles && config.router !== "epidemic" && config.router !== "spray") {
     notes.push({
       field: "router",
-      text: "Group bundles are carried by the Epidemic router only.",
+      text: "Group bundles are carried by the Epidemic or Spray-and-Wait router only.",
       fix: { label: "Use Epidemic", patch: { router: "epidemic" } },
     });
   }

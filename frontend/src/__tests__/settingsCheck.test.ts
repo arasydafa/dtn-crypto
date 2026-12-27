@@ -33,8 +33,9 @@ describe("settingNotes", () => {
 });
 
 describe("settingNotes for group bundles", () => {
-  it("requires epidemic and warns about the simulated backend", () => {
-    const notes = settingNotes({ ...base, group_bundles: true, router: "spray" });
+  it("allows epidemic and spray, refuses the others, and warns about the simulated backend", () => {
+    expect(settingNotes({ ...base, group_bundles: true, router: "spray", cpabe_backend: "bsw07", duration: 600 })).toEqual([]);
+    const notes = settingNotes({ ...base, group_bundles: true, router: "prophet" });
     expect(notes.map((n) => n.field).sort()).toEqual(["cpabe", "router"]);
     expect(notes.find((n) => n.field === "router")?.fix?.patch).toEqual({ router: "epidemic" });
   });

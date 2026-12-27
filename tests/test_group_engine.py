@@ -46,9 +46,9 @@ def test_eligible_nodes_read_and_nobody_else_does(tmp_path: Path) -> None:
     assert m.total_bundles == 0 and m.delivery_ratio == 0  # not mixed into the unicast family
 
 
-def test_group_bundles_need_the_epidemic_router(tmp_path: Path) -> None:
-    for router in ("prophet", "spray", "cgr"):
-        with pytest.raises(ValueError, match="epidemic"):
+def test_group_bundles_need_a_router_that_does_not_route_to_a_node(tmp_path: Path) -> None:
+    for router in ("prophet", "cgr"):
+        with pytest.raises(ValueError, match="epidemic or spray"):
             _plan_engine(tmp_path / router, PLAN, nodes=NODES, router=router, group_bundles=True)
 
 
@@ -101,3 +101,17 @@ def test_the_default_is_unchanged_and_has_no_group_family(tmp_path: Path) -> Non
     engine.run()
     m = engine._metrics.compute_metrics()
     assert m.group == {} and m.total_bundles > 0
+
+
+def test_spray_carries_group_bundles_with_bounded_reach(tmp_path: Path) -> None:
+    flood = run(tmp_path / "e")
+    spray = _plan_engine(
+        tmp_path / "s", PLAN, nodes=NODES, router="spray", message_rate=3.0, group_bundles=True
+    )
+    spray.run()
+    m_f, m_s = flood._metrics.compute_metrics(), spray._metrics.compute_metrics()
+    assert m_s.group["eligible_reached"] > 0
+    assert m_s.group["reach_ratio"] <= m_f.group["reach_ratio"]
+    assert m_s.total_transfers < m_f.total_transfers  # copies are limited
+    for b in spray._all_bundles.values():
+        assert set(b.readers) <= set(b.eligible)
