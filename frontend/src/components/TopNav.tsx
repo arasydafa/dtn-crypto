@@ -11,18 +11,7 @@ import { Button } from "@omega-os/ui";
 import { Badge } from "@omega-os/ui";
 import { Tooltip } from "@omega-os/ui";
 import { toggleThemeReveal } from "@omega-os/ui";
-import {
-  Menu,
-  Sun,
-  Moon,
-  BookOpen,
-  Maximize,
-  Minimize,
-  PanelBottom,
-  Download,
-  RotateCcw,
-  Play,
-} from "lucide-react";
+import { Menu, Sun, Moon, BookOpen, Maximize, Minimize, PanelBottom, Download, RotateCcw, Play, X } from "lucide-react";
 
 /** Props for the TopNav component. */
 interface Props {
@@ -201,17 +190,19 @@ export default function TopNav({
           </Button>
         </Tooltip>
 
-        <Tooltip content="Run simulation (Ctrl+R)">
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={status === "running"}
-            onClick={onRun}
-            icon={<Play size={16} aria-hidden />}
-          >
-            Run
-          </Button>
-        </Tooltip>
+        {status === "running" ? (
+          <Tooltip content="Stop the run and clear it">
+            <Button variant="secondary" size="sm" onClick={onReset} icon={<X size={16} aria-hidden />}>
+              Cancel
+            </Button>
+          </Tooltip>
+        ) : (
+          <Tooltip content="Run simulation (Ctrl+R)">
+            <Button variant="primary" size="sm" onClick={onRun} icon={<Play size={16} aria-hidden />}>
+              Run
+            </Button>
+          </Tooltip>
+        )}
       </div>
     </header>
   );

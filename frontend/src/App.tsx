@@ -25,6 +25,7 @@ import ReplayBar from "./components/ReplayBar";
 import SummaryBar from "./components/SummaryBar";
 import { useRunHistory } from "./hooks/useRunHistory";
 import { configLabel } from "./components/runHistory";
+import { runningText } from "./components/progress";
 import EmptyState from "./components/EmptyState";
 import { useReplay } from "./hooks/useReplay";
 import InspectorPanel from "./components/InspectorPanel";
@@ -60,6 +61,19 @@ export default function App() {
   const sim = useSimulation();
   const runs = useRunHistory(sim.status, sim.runId, sim.metrics, sim.resultConfig);
   const resultLabel = sim.resultConfig ? configLabel(sim.resultConfig) : undefined;
+  // While running, show how far the simulated clock has got (events stream with their time).
+  const lastEventTime = sim.events.length > 0 ? sim.events[sim.events.length - 1].time : 0;
+  const runDuration = sim.resultConfig?.duration ?? sim.config.duration;
+  const statusLine = runningText(sim.status, sim.statusText, lastEventTime, runDuration);
+  const compromised = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(sim.nodeDetails)
+          .filter(([, n]) => n.attack)
+          .map(([id, n]) => [id, n.attack as string]),
+      ),
+    [sim.nodeDetails],
+  );
   const stale = resultLabel !== undefined && resultLabel !== configLabel(sim.config);
   const [showWiki, setShowWiki] = useState(false);
   const [bottomHeight, setBottomHeight] = useState(DEFAULT_BOTTOM_HEIGHT);
@@ -189,7 +203,7 @@ export default function App() {
         bottomPanelOpen={sim.bottomPanelOpen}
         onToggleBottomPanel={sim.toggleBottomPanel}
         status={sim.status}
-        statusText={sim.statusText}
+        statusText={statusLine}
         hasResult={sim.result !== null}
         onRun={() => {
           // On small screens the drawer covers the graph: close it so the run is visible.
@@ -235,6 +249,7 @@ export default function App() {
               animationSpeed={sim.animationSpeed}
               runId={sim.runId}
               layout={graphLayout}
+              compromised={compromised}
             />
             {/* Layout selector — OmegaOS phase 1, lucide icons only */}
             <div className="absolute left-3 top-3 z-30 flex gap-1 rounded-ot-md border border-ot-border bg-ot-bg p-1 shadow-ot-sm">

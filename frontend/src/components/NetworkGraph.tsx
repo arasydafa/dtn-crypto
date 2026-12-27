@@ -89,6 +89,9 @@ type NodeRole = "source" | "relay" | "destination";
  * Props for the NetworkGraph component.
  */
 interface Props {
+    /** Nodes compromised in this run (node id -> attack); drawn with a red ring. */
+    compromised?: Record<string, string>;
+
     /** Number of nodes to render in the graph. */
     numNodes: number;
 
@@ -155,7 +158,7 @@ function contactInvolves(key: string, nodeId: string): boolean {
     return key.split(CONTACT_KEY_SEP).includes(nodeId);
 }
 
-export default function NetworkGraph({ numNodes, events, onNodeSelect, highlightPath, animationSpeed = 1, runId = 0, layout = "force" }: Props) {
+export default function NetworkGraph({ numNodes, events, onNodeSelect, highlightPath, animationSpeed = 1, runId = 0, layout = "force", compromised }: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
     const svgRef = useRef<SVGSVGElement>(null);
     const simRef = useRef<d3.Simulation<GraphNode, GraphLink> | null>(null);
@@ -183,6 +186,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
     /** True while a large batch of events is replayed at once (scrubbing): skip per-transfer animation. */
     const skipDotsRef = useRef(false);
     const nodeRolesRef = useRef<Record<string, Set<NodeRole>>>( {});
+    const compromisedRef = useRef<Record<string, string>>({});
 
     /**
      * Render or re-render the graph's nodes, links, and labels.
@@ -345,14 +349,18 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
         if (!roleRingsGroup) return;
 
         // Flatten roles into array of {nodeId, role, r, ringClass}
-        const ringData: Array<{ nodeId: string; role: NodeRole; r: number; ringClass: string }> = [];
-        const roleConfig: Record<NodeRole, { r: number; ringClass: string }> = {
+        const ringData: Array<{ nodeId: string; role: NodeRole | "compromised"; r: number; ringClass: string }> = [];
+        const roleConfig: Record<NodeRole | "compromised", { r: number; ringClass: string }> = {
+            compromised: { r: 21, ringClass: "dtn-compromised-ring" },
             source: { r: 17, ringClass: "dtn-source-ring" },
             relay: { r: 15, ringClass: "dtn-relay-ring" },
             destination: { r: 13, ringClass: "dtn-destination-ring" },
         };
 
         const pos = new Map(nodesRef.current.map((n) => [n.id, n]));
+        for (const nodeId of Object.keys(compromisedRef.current)) {
+            ringData.push({ nodeId, role: "compromised", ...roleConfig.compromised });
+        }
         for (const [nodeId, roleSet] of Object.entries(nodeRolesRef.current)) {
             for (const role of roleSet) {
                 ringData.push({ nodeId, role, ...roleConfig[role] });
@@ -378,6 +386,12 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                 return node?.y ?? 0;
             });
     }, []);
+
+    // Mark compromised nodes (known once the run's result arrives).
+    useEffect(() => {
+        compromisedRef.current = compromised ?? {};
+        renderRoleRings();
+    }, [compromised, renderRoleRings]);
 
     /**
      * Initialize the D3 force simulation, SVG structure, zoom behavior,
@@ -548,7 +562,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
                 const roleRingsGroup = svgRef.current ? d3.select(svgRef.current).select<SVGGElement>("g.role-rings") : null;
                 if (roleRingsGroup) {
                     roleRingsGroup
-                        .selectAll<SVGCircleElement, { nodeId: string; role: NodeRole; r: number; ringClass: string }>("circle.dtn-role-ring")
+                        .selectAll<SVGCircleElement, { nodeId: string; role: NodeRole | "compromised"; r: number; ringClass: string }>("circle.dtn-role-ring")
                         .attr("cx", (d) => {
                             const node = pos.get(d.nodeId);
                             return node?.x ?? 0;
@@ -691,7 +705,7 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
 
             const roleRingsGroup = svg.select<SVGGElement>("g.role-rings");
             roleRingsGroup
-                .selectAll<SVGCircleElement, { nodeId: string; role: NodeRole; r: number; ringClass: string }>("circle.dtn-role-ring")
+                .selectAll<SVGCircleElement, { nodeId: string; role: NodeRole | "compromised"; r: number; ringClass: string }>("circle.dtn-role-ring")
                 .attr("cx", (d) => pos.get(d.nodeId)?.x ?? 0)
                 .attr("cy", (d) => pos.get(d.nodeId)?.y ?? 0);
 
