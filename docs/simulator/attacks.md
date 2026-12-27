@@ -48,13 +48,11 @@ The 55.8 % to 98.2 % figure above is from a synthetic scenario and is the favour
 | Conference, 3 | Epidemic | 6.2 % | 8.6 % | 34,414 → 33,811 |
 | | PRoPHET | 18.7 % | 22.5 % | 25,843 → 24,492 |
 | | Spray-and-Wait | 28.6 % | 29.8 % | 14,460 → 13,980 |
-| | CGR | 19.1 % | 25.8 % | 28,578 → 26,686 |
 | Workplace, 2 | Epidemic | 3.0 % | 3.7 % | 14,898 → 14,020 |
 | | PRoPHET | 3.2 % | 3.2 % | 714 → 675 |
 | | Spray-and-Wait | 4.3 % | 4.4 % | 8,042 → 7,654 |
-| | CGR | 8.8 % | 9.9 % | 3,696 → 2,797 |
 
-Read it with care: only 2 to 3 seeds, so the confidence intervals are wide and several of the differences (Spray-and-Wait, PRoPHET on the workplace) are inside them. The consistent part is the direction: delivery equal or higher and fewer transfers for every router and trace, and no genuine copy was ever refused (`relay_false_positive` stayed 0). The effect is small because, on these sparse proximity traces, the number of contacts, not buffer space, limits delivery. The other three datasets were not run: with tampering their batches took hours (the primary-school run was stopped after 3.5 hours), which is itself a cost of simulating many forged copies.
+Read it with care: only 2 to 3 seeds, so the confidence intervals are wide and several of the differences (Spray-and-Wait, PRoPHET on the workplace) are inside them. The consistent part is the direction: delivery equal or higher and fewer transfers for every router and trace, and no genuine copy was ever refused (`relay_false_positive` stayed 0). The effect is small because, on these sparse proximity traces, the number of contacts, not buffer space, limits delivery. The `cgr` router is left out: it was measured before it started forwarding a single copy (see Routing), so its numbers no longer describe the current code. The other three datasets were not run: with tampering their batches took hours (the primary-school run was stopped after 3.5 hours), which is itself a cost of simulating many forged copies.
 
 ## Metrics (`metrics.attacks`, and extra columns in batch tables)
 

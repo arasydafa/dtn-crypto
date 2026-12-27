@@ -4,6 +4,9 @@ All notable changes to the DTN Crypto Simulator project.
 
 ## [Unreleased]
 
+### Changed
+- **`cgr` is now single-copy** (the holder drops a bundle once the next hop accepted it, as CGR does) and a lot faster on dense traces (bounded search, cached routes; a 30,000 s primary-school run went from over 100 s to about 20 s). Results on the small Mars plan are unchanged; on the conference trace with 20 % tampering relays it delivered about 30-34 % against about 19-20 % when it kept every copy, with 11 k instead of 28 k transfers. It is an oracle (it knows all future contacts), so treat it as a reference
+
 ### Added
 - Relay-side signature checks evaluated on two real traces (conference, workplace; tamper 20 %): equal or higher delivery and fewer transfers for every router, but a much smaller effect than in the synthetic scenario; see `docs/simulator/attacks.md`
 - `cgr` router now models transmission time, contact capacity and the queue ahead on each contact (urgent bundles first, reservations released when a transfer is refused); still not the CCSDS specification
