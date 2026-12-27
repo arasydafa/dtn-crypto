@@ -21,7 +21,7 @@ A compromised node holds only its **own legitimate keys** (its RSA key pair and 
 
 This is the RSA-signature analogue of BPSec's integrity service (RFC 9172). The BPSec default context (RFC 9173, BIB-HMAC-SHA2) needs a pre-shared key per pair, which does not fit a network where every node has a PKI key pair.
 
-Not covered: replay of already-delivered bundles is blocked at the destination by remembering delivered ids, but there is no freshness guarantee beyond the TTL; relays do not verify signatures (only destinations do), so tampered bundles still consume bandwidth until they reach their destination; traffic analysis (the clear header reveals source, destination and size).
+Not covered: replay of already-delivered bundles is blocked at the destination by remembering delivered ids, but there is no freshness guarantee beyond the TTL; by default relays do not verify signatures (only destinations do), so tampered bundles still consume bandwidth until they reach their destination (see *Relay verification* below); traffic analysis (the clear header reveals source, destination and size).
 
 ## Running it
 
@@ -32,6 +32,12 @@ python run_simulation.py --attack insider --cpabe-backend bsw07   # real CP-ABE 
 ```
 
 The API accepts `attack` (`blackhole|tamper|forge|insider`) and `attacker_fraction` (0 to 0.5) in `SimulationConfig`; the results appear in `metrics.attacks`.
+
+## Relay verification (optional)
+
+With `--relay-verify` (API `relay_verify`, engine `relay_verify=True`) every honest node checks the source signature of each copy when it receives it and refuses copies that fail: modified ones, forgeries, bundles from an unknown source, unsigned bundles. A relay cannot read the payload, but the signature covers the header and the ciphertext, so it can tell. Compromised nodes never verify. It costs one RSA-PSS verification per receipt, which the simulator does not charge to simulated time. It is *not* BPSec: BPSec defines its own block types and security contexts, and this is only a signature check by this project's own format.
+
+Why it matters: a tampered copy that reaches the destination is rejected there, but on the way it took bandwidth and buffer space, and in the destination's buffer it competed with the genuine copy. In a 30-node run with 20% tampering relays and Epidemic routing (seed 4), delivery went from 55.8% without relay checks to 98.2% with them. With the flag off, results are identical to earlier versions.
 
 ## Metrics (`metrics.attacks`, and extra columns in batch tables)
 
@@ -44,6 +50,9 @@ The API accepts `attack` (`blackhole|tamper|forge|insider`) and `attacker_fracti
 | `forge`, `forged_detected` | Forged bundles injected; rejected (each counted once) |
 | `forged_accepted` | Forgeries that passed verification (should be 0) |
 | `insider_attempts`, `breach` | Policy-denied bundles an insider tried to read; how many it read |
+| `relay_rejected` | Copies refused by a node's signature check (`--relay-verify`) |
+| `tamper_stopped_at_relay`, `forged_stopped_at_relay` | Distinct tampered (bundle, node) pairs / forged bundles refused at a relay |
+| `relay_false_positive` | Genuine copies refused at a relay (should be 0) |
 | `auth_false_positive` | Authentication failures with no attack behind them (should be 0) |
 
-Attack events appear in the event log as `ATTACK_BLACKHOLE`, `ATTACK_TAMPER`, `ATTACK_FORGE` and `ATTACK_BREACH`; failed verifications as `INTEGRITY_FAIL` with reason `authentication_fail`.
+Attack events appear in the event log as `ATTACK_BLACKHOLE`, `ATTACK_TAMPER`, `ATTACK_FORGE` and `ATTACK_BREACH`; failed verifications at a destination as `INTEGRITY_FAIL` with reason `authentication_fail`, and refusals at a relay as `RELAY_REJECT`.

@@ -54,6 +54,13 @@ class SimulationConfig(BaseModel):
         description="Compromise some nodes with this attack (see simulator.attacks).",
     )
     attacker_fraction: float = Field(default=0.2, ge=0.0, le=0.5)
+    relay_verify: bool = Field(
+        default=False,
+        description=(
+            "Honest nodes check the source signature of every copy they receive and refuse "
+            "modified or forged ones (otherwise only the destination checks)."
+        ),
+    )
     contact_plan: list[dict[str, Any]] | None = Field(
         default=None,
         max_length=5000,

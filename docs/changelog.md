@@ -5,6 +5,7 @@ All notable changes to the DTN Crypto Simulator project.
 ## [Unreleased]
 
 ### Added
+- **Optional relay-side signature checks** (`--relay-verify`, API `relay_verify`): honest nodes refuse modified or forged copies on receipt instead of leaving it to the destination; new `relay_rejected`, `tamper_stopped_at_relay`, `forged_stopped_at_relay`, `relay_false_positive` counters and `RELAY_REJECT` events. Off by default, results unchanged when off
 - `--workers N` (and `run_batch(workers=N)`) runs batch simulations in parallel processes with identical results
 
 ## [0.3.0] - 2026-12-26

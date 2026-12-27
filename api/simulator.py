@@ -144,6 +144,7 @@ def _run_sync(
             cpabe_backend=config.cpabe_backend,
             attack=config.attack,
             attacker_fraction=config.attacker_fraction,
+            relay_verify=config.relay_verify,
         )
         metrics = engine.run()
         pcap_path = (

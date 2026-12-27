@@ -64,6 +64,10 @@ ATTACK_COUNTERS = {
     "forged_accepted": "forged_accepted",
     "insider_tries": "insider_attempts",
     "breaches": "breach",
+    "relay_rejected": "relay_rejected",
+    "tamper_stopped": "tamper_stopped_at_relay",
+    "forged_stopped": "forged_stopped_at_relay",
+    "relay_false_pos": "relay_false_positive",
 }
 
 
@@ -162,6 +166,7 @@ def _run_one(task: tuple[str, int, dict[str, Any], dict[str, Any]]) -> Simulatio
             attack=common["attack"],
             attacker_fraction=common["attacker_fraction"],
             rsa_key_pool=_KEY_POOL,
+            relay_verify=common["relay_verify"],
         )
         with contextlib.redirect_stdout(io.StringIO()):
             return engine.run()
@@ -181,6 +186,7 @@ def run_batch(
     attacker_fraction: float = 0.2,
     router_params: dict[str, dict[str, Any]] | None = None,
     workers: int = 1,
+    relay_verify: bool = False,
 ) -> dict[str, list[SimulationMetrics]]:
     """Run every router on every seed.
 
@@ -198,6 +204,8 @@ def run_batch(
         attacker_fraction: Fraction of compromised nodes when ``attack`` is set.
         router_params: Optional per-router constructor options, e.g.
             ``{"prophet": {"aging_interval": 600.0}}``.
+        relay_verify: Honest nodes check the source signature on every receipt (see
+            ``SimulationEngine``).
         workers: Run this many simulations in parallel processes (default 1: in this
             process). Results are the same either way; ``progress`` is called as runs finish.
 
@@ -216,6 +224,7 @@ def run_batch(
         "cpabe_backend": cpabe_backend,
         "attack": attack,
         "attacker_fraction": attacker_fraction,
+        "relay_verify": relay_verify,
     }
     tasks = [
         (name, seed, (router_params or {}).get(name, {}), common)
