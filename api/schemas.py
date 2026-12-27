@@ -275,4 +275,4 @@ class HealthResponse(BaseModel):
     """
 
     status: str = "ok"
-    version: str = "0.4.0"
+    version: str = "0.5.0"

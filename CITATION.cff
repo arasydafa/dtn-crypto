@@ -12,7 +12,7 @@ abstract: >-
 authors:
   - given-names: Arasy Dafa Sulistya Kurniawan
 repository-code: "https://github.com/arasydafa/dtn-crypto"
-version: 0.4.0
+version: 0.5.0
 date-released: "2026-12-27"
 keywords:
   - delay-tolerant networking
