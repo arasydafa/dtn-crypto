@@ -268,6 +268,17 @@ export default function Sidebar({
                     value={config.message_rate}
                     onChange={(v) => onConfigChange({ message_rate: v })}
                 />
+
+                <Input
+                    label="Random seed"
+                    type="number"
+                    min={0}
+                    value={String(config.seed)}
+                    onChange={(e) => {
+                        const n = Math.floor(Number(e.target.value));
+                        if (Number.isFinite(n) && n >= 0) onConfigChange({ seed: n });
+                    }}
+                />
             </div>
 
             <div className="flex flex-col gap-2.5">

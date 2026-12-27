@@ -189,6 +189,8 @@ export function useSimulation() {
   const [statusText, setStatusText] = useState("Ready");
   const [events, setEvents] = useState<SimulationEvent[]>([]);
   const [metrics, setMetrics] = useState<MetricsResponse | null>(null);
+  // The settings the shown result was produced with (the sidebar may have changed since).
+  const [resultConfig, setResultConfig] = useState<SimulationConfig | null>(null);
   const [result, setResult] = useState<SimulationResult | null>(null);
   const [bundleDetails, setBundleDetails] = useState<Record<string, BundleDetail>>({});
   const [nodeDetails, setNodeDetails] = useState<Record<string, NodeDetail>>({});
@@ -341,6 +343,7 @@ export function useSimulation() {
     setStatusText("Ready");
     setEvents([]);
     setMetrics(null);
+    setResultConfig(null);
     setResult(null);
     setBundleDetails({});
     setNodeDetails({});
@@ -367,6 +370,7 @@ export function useSimulation() {
       flushTimeoutRef.current = null;
     }
     setRunId((prev) => prev + 1);
+    setResultConfig(config);
     setStatus("running");
     setStatusText("Connecting...");
     setEvents([]);
@@ -590,5 +594,6 @@ export function useSimulation() {
     loadPreset,
     getPresets,
     runId,
+    resultConfig,
   };
 }

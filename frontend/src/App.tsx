@@ -23,6 +23,8 @@ import Sidebar from "./components/Sidebar";
 import NetworkGraph from "./components/NetworkGraph";
 import ReplayBar from "./components/ReplayBar";
 import SummaryBar from "./components/SummaryBar";
+import { useRunHistory } from "./hooks/useRunHistory";
+import { configLabel } from "./components/runHistory";
 import EmptyState from "./components/EmptyState";
 import { useReplay } from "./hooks/useReplay";
 import InspectorPanel from "./components/InspectorPanel";
@@ -56,6 +58,9 @@ const MAX_BOTTOM_HEIGHT = 500;
  */
 export default function App() {
   const sim = useSimulation();
+  const runs = useRunHistory(sim.status, sim.runId, sim.metrics, sim.resultConfig);
+  const resultLabel = sim.resultConfig ? configLabel(sim.resultConfig) : undefined;
+  const stale = resultLabel !== undefined && resultLabel !== configLabel(sim.config);
   const [showWiki, setShowWiki] = useState(false);
   const [bottomHeight, setBottomHeight] = useState(DEFAULT_BOTTOM_HEIGHT);
   const [isDragging, setIsDragging] = useState(false);
@@ -250,7 +255,16 @@ export default function App() {
               })}
             </div>
             {sim.status === "idle" && sim.events.length === 0 && <EmptyState />}
-            <SummaryBar metrics={sim.metrics} />
+            <SummaryBar
+              metrics={sim.metrics}
+              label={sim.status === "running" ? undefined : resultLabel}
+              stale={stale}
+              history={runs.history}
+              baseline={runs.baseline}
+              currentRunId={sim.runId}
+              onPin={runs.pin}
+              onClearHistory={runs.clear}
+            />
             {sim.status === "done" && sim.events.length > 0 && (
               <ReplayBar replay={replay} total={sim.events.length} />
             )}

@@ -10,6 +10,7 @@ All notable changes to the DTN Crypto Simulator project.
 - Fixed a layout bug that made the page taller than the window and scroll the top bar away; Ctrl+R / Ctrl+S no longer fire while typing in a field
 
 ### Added
+- **Web UI: run history and baseline comparison.** The last 8 runs are kept; pin one and every later run shows its differences (ratio, readable share, latency, copies per delivery). The results bar says which settings produced the numbers and dims them when the sidebar has changed since. New Random seed field
 - **Group bundles** (`BundleBuilder.create_group_bundle`, `--group-bundles`, API `group_bundles`): CP-ABE only, addressed to everyone whose attributes satisfy a policy; mandatory signature, signed `mode` flag, separate `metrics.group` reach family, epidemic router only. See `docs/crypto/bundles.md`
 - API: `policy_denied` per bundle and `attack` per node in the result; web UI: a "Relays verify signatures" option with a "Stopped at relay" chip, and a "Compromised" badge in the node inspector
 - **Optional relay-side signature checks** (`--relay-verify`, API `relay_verify`): honest nodes refuse modified or forged copies on receipt instead of leaving it to the destination; new `relay_rejected`, `tamper_stopped_at_relay`, `forged_stopped_at_relay`, `relay_false_positive` counters and `RELAY_REJECT` events. Off by default, results unchanged when off
