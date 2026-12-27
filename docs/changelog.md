@@ -4,6 +4,8 @@ All notable changes to the DTN Crypto Simulator project.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Changed
 - **Web UI results no longer contradict themselves**: bundles the CP-ABE policy withheld are shown as "unreadable (policy)" *under* Delivered (they are part of it), a Readable chip shows the share the destinations could actually read, the bundle inspector no longer prints the plaintext of a bundle its destination could not read, and the "Overhead" chip is now "Copies/delivery"
 - Settings the server would reject are flagged next to the control before Run (real CP-ABE limits with an "Apply limits" button; CGR without a contact plan)
