@@ -70,6 +70,14 @@ class SimulationConfig(BaseModel):
             "'cgr' router."
         ),
     )
+    group_bundles: bool = Field(
+        default=False,
+        description=(
+            "Every bundle is a group bundle: CP-ABE only, readable by every node whose "
+            "attributes satisfy the policy. Epidemic router only. With the simulated CP-ABE "
+            "backend such bundles are NOT confidential."
+        ),
+    )
     payload_text: str | None = Field(
         default=None,
         max_length=1_048_576,
@@ -79,6 +87,10 @@ class SimulationConfig(BaseModel):
     @model_validator(mode="after")
     def _check_contact_plan(self) -> SimulationConfig:
         """Validate the plan against the node count; the cgr router needs one."""
+        if self.group_bundles and self.router != "epidemic":
+            raise ValueError("group bundles can only be carried by the epidemic router")
+        if self.group_bundles and self.attack == "forge":
+            raise ValueError("the forge attack is not supported with group bundles")
         if self.router == "cgr" and not self.contact_plan:
             raise ValueError("the 'cgr' router needs a contact_plan")
         if self.contact_plan:
@@ -130,6 +142,7 @@ class MetricsResponse(BaseModel):
     expired_bundles: int = 0
     delivery_ratio: float = 0.0
     policy_denied_bundles: int = 0
+    group: dict[str, float] = {}
     readable_ratio: float = 0.0
     cpabe_backend: str = "none"
     avg_latency_seconds: float = 0.0

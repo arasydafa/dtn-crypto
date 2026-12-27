@@ -63,6 +63,7 @@ const defaultConfig: SimulationConfig = {
   attack: null,
   attacker_fraction: 0.2,
   relay_verify: false,
+  group_bundles: false,
 };
 
 /** Empty metrics object returned before any simulation has run. */
@@ -173,6 +174,15 @@ let logIdCounter = 0;
  * @returns getPresets - Retrieve all saved presets from localStorage.
  * @returns runId - Incrementing counter that resets on each new simulation (for D3 re-init).
  */
+/** One-line outcome for the status badge (group runs report eligible readers reached). */
+export function completionText(m: MetricsResponse): string {
+  if ((m.group?.bundles ?? 0) > 0) {
+    const g = m.group!;
+    return `Complete! ${g.eligible_reached}/${g.eligible_total} eligible readers reached (${((g.reach_ratio ?? 0) * 100).toFixed(1)}%)`;
+  }
+  return `Complete! ${m.delivered_bundles}/${m.total_bundles} delivered (${(m.delivery_ratio * 100).toFixed(1)}%)`;
+}
+
 export function useSimulation() {
   const [config, setConfig] = useState<SimulationConfig>(defaultConfig);
   const [status, setStatus] = useState<SimStatus>("idle");
@@ -395,7 +405,7 @@ export function useSimulation() {
         }
         setStatus("done");
         setStatusText(
-          `Complete! ${data.metrics.delivered_bundles}/${data.metrics.total_bundles} delivered (${(data.metrics.delivery_ratio * 100).toFixed(1)}%)`,
+          completionText(data.metrics),
         );
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -435,7 +445,7 @@ export function useSimulation() {
           settled = true;
           flushPendingEvents();
           addAppLog("success", "Simulation complete",
-            `${data.metrics.delivered_bundles}/${data.metrics.total_bundles} delivered (${(data.metrics.delivery_ratio * 100).toFixed(1)}%)`
+            completionText(data.metrics).replace("Complete! ", "")
           );
           setResult(data as SimulationResult);
           setMetrics(data.metrics as MetricsResponse);
@@ -443,7 +453,7 @@ export function useSimulation() {
           setNodeDetails(data.node_details ?? {});
           setStatus("done");
           setStatusText(
-            `Complete! ${data.metrics.delivered_bundles}/${data.metrics.total_bundles} delivered (${(data.metrics.delivery_ratio * 100).toFixed(1)}%)`,
+            completionText(data.metrics),
           );
           wsRef.current = null;
           safeClose(ws);

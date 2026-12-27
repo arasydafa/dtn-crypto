@@ -31,3 +31,14 @@ describe("settingNotes", () => {
     expect(settingNotes({ ...base, router: "cgr", contact_plan: plan })).toEqual([]);
   });
 });
+
+describe("settingNotes for group bundles", () => {
+  it("requires epidemic and warns about the simulated backend", () => {
+    const notes = settingNotes({ ...base, group_bundles: true, router: "spray" });
+    expect(notes.map((n) => n.field).sort()).toEqual(["cpabe", "router"]);
+    expect(notes.find((n) => n.field === "router")?.fix?.patch).toEqual({ router: "epidemic" });
+  });
+  it("is quiet for group bundles with epidemic and real CP-ABE", () => {
+    expect(settingNotes({ ...base, group_bundles: true, cpabe_backend: "bsw07", duration: 600 })).toEqual([]);
+  });
+});

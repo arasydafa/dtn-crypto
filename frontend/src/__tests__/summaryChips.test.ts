@@ -78,3 +78,23 @@ describe("summaryChips with policy refusals and relay checks", () => {
     expect(summaryChips(m).security.find((c) => c.label === "Stopped at relay")?.value).toBe("5");
   });
 });
+
+describe("group runs", () => {
+  const m = {
+    total_bundles: 0,
+    delivered_bundles: 0,
+    delivery_ratio: 0,
+    avg_latency_seconds: 0,
+    total_transfers: 120,
+    avg_encrypt_overhead_ms: 0,
+    avg_decrypt_overhead_ms: 0,
+    group: { bundles: 5, eligible_total: 40, eligible_reached: 30, reach_ratio: 0.75, avg_first_read_s: 12, avg_last_read_s: 90 },
+  } as unknown as MetricsResponse;
+
+  it("reports reach instead of a meaningless 0/0 delivery", () => {
+    const { results } = summaryChips(m);
+    expect(results.find((c) => c.label === "Eligible reached")?.value).toBe("30/40");
+    expect(results.find((c) => c.label === "Reach")?.value).toBe("75.0%");
+    expect(results.map((c) => c.label)).not.toContain("Delivered");
+  });
+});

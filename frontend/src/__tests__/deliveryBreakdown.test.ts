@@ -47,3 +47,13 @@ describe("deliveryBreakdown", () => {
     expect(value(deliveryBreakdown(odd, 0, 0).rows, "In transit")).toBe(0);
   });
 });
+
+describe("deliveryBreakdown for group runs", () => {
+  it("counts eligible readers reached", () => {
+    const m = { total_bundles: 0, group: { bundles: 4, eligible_total: 20, eligible_reached: 15 } } as unknown as MetricsResponse;
+    const { created, ratio, rows } = deliveryBreakdown(m, 0, 0);
+    expect(created).toBe(20);
+    expect(ratio).toBe(0.75);
+    expect(rows.map((r) => [r.label, r.value])).toEqual([["Read", 15], ["Not reached", 5]]);
+  });
+});

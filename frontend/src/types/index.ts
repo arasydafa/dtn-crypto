@@ -76,6 +76,9 @@ export interface SimulationConfig {
     /** Honest nodes check the source signature of every copy they receive and refuse bad ones (instead of only the destination). */
     relay_verify?: boolean;
 
+    /** Every bundle is a group bundle (CP-ABE only, readable by everyone whose attributes satisfy the policy). Epidemic router only. */
+    group_bundles?: boolean;
+
     /** Scheduled contacts instead of random ones (node ids `node-0` ... `node-<nodes-1>`). */
     contact_plan?: ContactPlanEntry[] | null;
 
@@ -116,6 +119,9 @@ export interface MetricsResponse {
 
     /** Delivered bundles whose content the destination's CP-ABE attributes could not read. */
     policy_denied_bundles?: number;
+
+    /** Reach of group bundles (only present in group runs): eligible_total, eligible_reached, reach_ratio, avg_first_read_s, avg_last_read_s ... */
+    group?: Record<string, number>;
 
     /** Fraction of bundles delivered and readable by their destination (0.0-1.0). */
     readable_ratio?: number;

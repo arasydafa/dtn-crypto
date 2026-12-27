@@ -99,9 +99,10 @@ def tamper_bundle(
     kind = rng.choice(["ciphertext", "ttl", "destination"])
     if kind == "ciphertext" and bundle.encrypted_payload is not None:
         payload = dict(bundle.encrypted_payload)  # new dict: copies share the original
-        raw = bytearray(base64.urlsafe_b64decode(payload["ciphertext"]))
+        field = "cpabe_ciphertext" if bundle.mode == "group" else "ciphertext"
+        raw = bytearray(base64.urlsafe_b64decode(payload[field]))
         raw[rng.randrange(len(raw))] ^= 1 << rng.randrange(8)
-        payload["ciphertext"] = base64.urlsafe_b64encode(bytes(raw)).decode("ascii")
+        payload[field] = base64.urlsafe_b64encode(bytes(raw)).decode("ascii")
         bundle.encrypted_payload = payload
         return "ciphertext"
     if kind == "destination":
@@ -134,10 +135,23 @@ def try_abe_bypass(
         The plaintext if the attack succeeds, else None.
     """
     service = crypto.cpabe_service
-    if bundle.encrypted_payload is None or insider.rsa_private_key is None:
+    if bundle.encrypted_payload is None:
         return None
     if not isinstance(service, CPABEService):
         return None  # real CP-ABE: nothing to exploit without a satisfying key
+    if bundle.mode == "group":
+        # No outer layer: any node that holds the bundle can attack the CP-ABE layer.
+        try:
+            from dtn_crypto.utils import base64_to_bytes
+
+            ct = CPABECiphertext.from_bytes(
+                base64_to_bytes(bundle.encrypted_payload["cpabe_ciphertext"])
+            )
+            return _decrypt_with_public_params_only(ct, crypto.public_params)
+        except Exception:
+            return None
+    if insider.rsa_private_key is None:
+        return None
     try:
         outer = HybridCiphertext.from_dict(bundle.encrypted_payload)
         outer = copy.copy(outer)

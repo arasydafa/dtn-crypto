@@ -27,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from dtn_crypto.cpabe import Policy, PolicyAttributeMatcher
 from simulator.attacks import (
     ATTACKS,
     FORGE_PROBABILITY,
@@ -123,6 +124,10 @@ class SimulationEngine:
         relay_verify: If True, every honest node checks the source signature of a copy
             when it receives it and refuses copies that fail (modified or forged ones),
             instead of leaving that to the destination. Off by default.
+        group_bundles: If True, every bundle is a *group* bundle: CP-ABE only (no
+            per-destination outer layer), addressed to everyone whose attributes satisfy
+            the policy. Reach is reported separately in ``metrics.group``. Epidemic routing
+            only; not combined with the ``forge`` attack.
     """
 
     def __init__(
@@ -147,6 +152,7 @@ class SimulationEngine:
         attacker_fraction: float = 0.2,
         rsa_key_pool: list[tuple[Any, Any]] | None = None,
         relay_verify: bool = False,
+        group_bundles: bool = False,
     ) -> None:
         """Initialize the simulation engine.
 
@@ -179,6 +185,7 @@ class SimulationEngine:
         self.router = router
         self._rsa_key_pool = rsa_key_pool
         self._relay_verify = relay_verify
+        self._group_bundles = group_bundles
         self.seed = seed
         self.output_path = output_path
         self._rng = random.Random(seed)
@@ -214,6 +221,15 @@ class SimulationEngine:
         self.message_rate: float = self._params["message_rate"]
         if attackers is None and attack:
             self._attackers = assign_attackers(self.num_nodes, attack, attacker_fraction, seed)
+
+        if group_bundles:
+            if not isinstance(router, EpidemicRouter):
+                raise ValueError(
+                    "group bundles are addressed to a policy, not a node: only the epidemic "
+                    f"router can carry them (got {router.name!r})"
+                )
+            if "forge" in self._attackers.values():
+                raise ValueError("the forge attack is not supported with group bundles")
 
         # Simulation state
         self.current_time: float = 0.0
@@ -690,6 +706,9 @@ class SimulationEngine:
             self._attack_event("blackhole", from_id, to_id, bundle.bundle_id)
             return
 
+        if bundle.mode == "group":
+            self._handle_group_receive(bundle, receiver, from_id)
+            return
         if to_id == bundle.destination:
             self._handle_delivery(bundle, receiver, from_id)
         self._forward_during_contacts(receiver)
@@ -752,6 +771,138 @@ class SimulationEngine:
         )
         self._emit_event(evt)
 
+    def _create_group_bundle(self, source_node: Node, policy_str: str) -> None:
+        """Create a bundle addressed to every node whose attributes satisfy the policy."""
+        policy = Policy(policy_str)
+        eligible = frozenset(
+            nid
+            for nid, n in self.nodes.items()
+            if nid != source_node.node_id and PolicyAttributeMatcher.evaluate(policy, n.attributes)
+        )
+        if not eligible:
+            return  # nobody could ever read it
+        self._bundle_seq += 1
+        payload = (
+            self._custom_payload
+            if self._custom_payload is not None
+            else (f"DTN-GROUP from {source_node.node_id} at t={self.current_time:.1f}".encode())
+        )
+        bundle = SimBundle(
+            bundle_id=f"{self._bundle_seq:08x}",
+            source=source_node.node_id,
+            destination="group:all",
+            creation_time=self.current_time,
+            ttl=self._params.get("bundle_ttl", 3600),
+            priority=1,
+            payload=payload,
+            max_hop_count=self._params.get("max_hop_count", 32),
+            cpabe_policy=policy_str,
+            mode="group",
+            eligible=eligible,
+        )
+        if self._crypto is not None:
+            self._crypto.encrypt_group_bundle(bundle, source_node)
+        self._set_wire_size(bundle)
+        if not source_node.add_bundle(bundle):
+            bundle.dropped = True
+        self._all_bundles[bundle.bundle_id] = bundle
+        self._metrics.register_bundle(bundle)
+        event_data = {
+            "encrypt_time_ms": round(bundle.encrypt_time_ms, 3),
+            "payload_size_bytes": bundle.payload_size_bytes,
+            "cpabe_policy": policy_str,
+            "eligible_nodes": len(eligible),
+            "mode": "group",
+        }
+        self._metrics.log_event(
+            "BUNDLE_CREATE",
+            self.current_time,
+            node_from=source_node.node_id,
+            node_to=bundle.destination,
+            bundle_id=bundle.bundle_id,
+            event_data=event_data,
+        )
+        self._emit_event(
+            {
+                "type": "BUNDLE_CREATE",
+                "time": round(self.current_time, 3),
+                "node_from": source_node.node_id,
+                "node_to": bundle.destination,
+                "bundle_id": bundle.bundle_id,
+                "event_data": event_data,
+            }
+        )
+        self._forward_during_contacts(source_node)
+
+    def _handle_group_receive(self, bundle: SimBundle, receiver: Node, from_id: str) -> None:
+        """A group bundle reached ``receiver``: eligible nodes read it once, all keep relaying.
+
+        Whether a node is eligible is ground truth held by the simulator; routing never
+        sees it. Only eligible nodes spend a (possibly expensive) CP-ABE decryption.
+        """
+        nid = receiver.node_id
+        if nid in bundle.eligible and nid not in bundle.readers and self._crypto is not None:
+            plaintext = self._crypto.decrypt_bundle(bundle, receiver, self.nodes.get(bundle.source))
+            if plaintext is not None:
+                bundle.readers[nid] = self.current_time
+                data = {"decrypt_time_ms": round(bundle.decrypt_time_ms or 0.0, 3)}
+                self._metrics.log_event(
+                    "GROUP_READ",
+                    self.current_time,
+                    node_from=from_id,
+                    node_to=nid,
+                    bundle_id=bundle.bundle_id,
+                    event_data=data,
+                )
+                self._emit_event(
+                    {
+                        "type": "GROUP_READ",
+                        "time": round(self.current_time, 3),
+                        "node_from": from_id,
+                        "node_to": nid,
+                        "bundle_id": bundle.bundle_id,
+                        "event_data": data,
+                    }
+                )
+            elif bundle.decrypt_failure == "authentication_fail":
+                # A modified copy: refuse it, as the unicast path does.
+                if bundle.tampered_by:
+                    key = (bundle.bundle_id, bundle.tampered_by)
+                    if key not in self._detected:
+                        self._detected.add(key)
+                        self._metrics.attack_stats["tamper_detected"] += 1
+                else:
+                    self._metrics.attack_stats["auth_false_positive"] += 1
+                receiver.remove_bundle(bundle.bundle_id)
+                receiver.refuses.add((bundle.bundle_id, from_id))
+                self._metrics.log_event(
+                    "INTEGRITY_FAIL",
+                    self.current_time,
+                    node_to=nid,
+                    bundle_id=bundle.bundle_id,
+                    event_data={"reason": "authentication_fail"},
+                )
+                return
+        elif (
+            nid not in bundle.eligible
+            and self._attackers.get(nid) == "insider"
+            and self._crypto is not None
+            and (bundle.bundle_id, nid) not in self._detected
+        ):
+            self._detected.add((bundle.bundle_id, nid))
+            self._metrics.attack_stats["insider_attempts"] += 1
+            stolen = try_abe_bypass(self._crypto, bundle, receiver)
+            if stolen is not None:
+                self._attack_event(
+                    "breach",
+                    "",
+                    nid,
+                    bundle.bundle_id,
+                    cpabe_backend=self._cpabe_backend,
+                    bytes=len(stolen),
+                )
+        self._forward_during_contacts(receiver)
+
     def _handle_bundle_create(self, event: SimEvent) -> None:
         """Handle a BUNDLE_CREATE event."""
         source_id = event.data["source"]
@@ -763,6 +914,9 @@ class SimulationEngine:
             return
 
         default_policy = self._config.get("default_policy", "role:receiver OR role:node")
+        if self._group_bundles:
+            self._create_group_bundle(source_node, default_policy)
+            return
 
         if self._custom_payload is not None:
             payload = self._custom_payload
@@ -1142,6 +1296,13 @@ class SimulationEngine:
             self._print(
                 f"  Denied by policy:   {metrics.policy_denied_bundles} of the delivered bundles"
                 f" (readable: {metrics.readable_ratio:.2%})"
+            )
+        if metrics.group:
+            g = metrics.group
+            self._print(
+                f"  Group bundles:      {g['bundles']:.0f}; eligible readers reached "
+                f"{g['eligible_reached']:.0f}/{g['eligible_total']:.0f} ({g['reach_ratio']:.2%}), "
+                f"first read after {g['avg_first_read_s']:.1f}s, last after {g['avg_last_read_s']:.1f}s"
             )
         self._print(f"  Avg latency:        {metrics.avg_latency_seconds:.1f}s")
         self._print(f"  Bundle drop rate:   {metrics.bundle_drop_rate:.2%}")

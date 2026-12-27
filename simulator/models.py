@@ -151,6 +151,13 @@ class SimBundle:
     tampered_by: str | None = None
     decrypt_failure: str | None = None
     policy_denied: bool = False
+    # Group bundles (see dtn_crypto.bundle): addressed to everyone whose attributes satisfy
+    # the policy. ``eligible`` is ground truth known only to the simulator (routers never
+    # see it); ``readers`` maps node id -> time of its first successful read. Copies of a
+    # bundle share these two objects, so the registered master sees every read.
+    mode: str = "unicast"
+    eligible: frozenset[str] = frozenset()
+    readers: dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         """Generate bundle_id if not provided."""
