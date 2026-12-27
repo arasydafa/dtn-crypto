@@ -19,12 +19,12 @@ describe("summaryChips", () => {
     const { results, security } = summaryChips(base);
     expect(security).toEqual([]);
     expect(results.find((c) => c.label === "Delivered")?.value).toBe("29/69");
-    expect(results.find((c) => c.label === "Overhead")?.value).toBe("16.2×");
+    expect(results.find((c) => c.label === "Copies/delivery")?.value).toBe("16.2×");
   });
 
   it("has no overhead when nothing was delivered", () => {
     const { results } = summaryChips({ ...base, delivered_bundles: 0 });
-    expect(results.find((c) => c.label === "Overhead")?.value).toBe("–");
+    expect(results.find((c) => c.label === "Copies/delivery")?.value).toBe("–");
   });
 
   it("measures tampering detection against bundles that reached a destination", () => {
@@ -50,5 +50,31 @@ describe("summaryChips", () => {
     expect(security.find((c) => c.label === "Policy breaches")).toMatchObject({ value: "10/10", tone: "bad" });
     expect(security.find((c) => c.label === "Blackholed")?.value).toBe("4");
     expect(summaryChips(withAttacks({ insider_attempts: 10 })).security[0].tone).toBe("good");
+  });
+});
+
+describe("summaryChips with policy refusals and relay checks", () => {
+  const base = {
+    total_bundles: 69,
+    delivered_bundles: 65,
+    delivery_ratio: 65 / 69,
+    avg_latency_seconds: 10,
+    total_transfers: 100,
+    avg_encrypt_overhead_ms: 0.3,
+    avg_decrypt_overhead_ms: 0.3,
+  } as MetricsResponse;
+
+  it("adds a Readable chip only when the policy refused some deliveries", () => {
+    expect(summaryChips(base).results.map((c) => c.label)).not.toContain("Readable");
+    const denied = { ...base, policy_denied_bundles: 20, readable_ratio: 45 / 69 } as MetricsResponse;
+    expect(summaryChips(denied).results.find((c) => c.label === "Readable")?.value).toBe("65.2%");
+  });
+
+  it("reports what relays stopped", () => {
+    const m = {
+      ...base,
+      attacks: { relay_rejected: 9, tamper_stopped_at_relay: 4, forged_stopped_at_relay: 1 },
+    } as MetricsResponse;
+    expect(summaryChips(m).security.find((c) => c.label === "Stopped at relay")?.value).toBe("5");
   });
 });

@@ -27,9 +27,18 @@ export function summaryChips(m: MetricsResponse): { results: Chip[]; security: C
     { label: "Delivered", value: `${m.delivered_bundles}/${m.total_bundles}`, title: "Bundles delivered / created" },
     { label: "Ratio", value: `${(m.delivery_ratio * 100).toFixed(1)}%`, tone: m.delivery_ratio >= 0.5 ? "good" : "warn" },
     { label: "Latency", value: `${m.avg_latency_seconds.toFixed(0)}s`, title: "Average delivery latency (simulated time)" },
-    { label: "Overhead", value: overhead === null ? "–" : `${overhead.toFixed(1)}×`, title: "Extra copies sent per delivered bundle" },
+    { label: "Copies/delivery", value: overhead === null ? "–" : `${overhead.toFixed(1)}×`, title: "Extra copies sent per delivered bundle (network overhead, not crypto)" },
     { label: "Crypto", value: `${(m.avg_encrypt_overhead_ms + m.avg_decrypt_overhead_ms).toFixed(1)} ms`, title: "Average encrypt + decrypt time per bundle" },
   ];
+
+  if ((m.policy_denied_bundles ?? 0) > 0) {
+    results.splice(2, 0, {
+      label: "Readable",
+      value: `${((m.readable_ratio ?? 0) * 100).toFixed(1)}%`,
+      tone: "warn",
+      title: `${m.policy_denied_bundles} delivered bundles could not be read by their destination: its attributes do not satisfy the CP-ABE policy.`,
+    });
+  }
 
   const a = m.attacks ?? {};
   const security: Chip[] = [];
@@ -68,6 +77,15 @@ export function summaryChips(m: MetricsResponse): { results: Chip[]; security: C
       value: `${breaches}/${a.insider_attempts}`,
       tone: breaches > 0 ? "bad" : "good",
       title: "Policy-denied bundles the insider managed to read",
+    });
+  }
+  const stopped = (a.tamper_stopped_at_relay ?? 0) + (a.forged_stopped_at_relay ?? 0);
+  if ((a.relay_rejected ?? 0) > 0) {
+    security.push({
+      label: "Stopped at relay",
+      value: String(stopped),
+      tone: (a.relay_false_positive ?? 0) > 0 ? "bad" : "good",
+      title: `Relays refused ${a.relay_rejected} copies whose signature did not verify (${stopped} distinct modified or forged bundles).` + ((a.relay_false_positive ?? 0) > 0 ? ` ${a.relay_false_positive} were genuine!` : ""),
     });
   }
   if ((a.blackhole ?? 0) > 0) {

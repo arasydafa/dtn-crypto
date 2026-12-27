@@ -73,9 +73,9 @@ export default function DeliveryGauge({ metrics, delivered, total }: Props) {
         </div>
         <ul className="flex flex-col gap-1.5 text-xs">
           {rows.map((r) => (
-            <li key={r.label} className="flex items-center gap-2">
+            <li key={r.label} className={`flex items-center gap-2 ${r.sub ? "pl-3 text-[11px]" : ""}`}>
               <span aria-hidden className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ backgroundColor: r.color }} />
-              <span className="w-[68px] text-ot-muted">{r.label}</span>
+              <span className={r.sub ? "w-[104px] text-ot-muted" : "w-[68px] text-ot-muted"}>{r.label}</span>
               <span className="font-semibold tabular-nums text-ot-text">{r.value}</span>
             </li>
           ))}

@@ -110,6 +110,11 @@ export default function App() {
    */
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Do not take over the browser's shortcuts while the user is typing.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) {
+        return;
+      }
       if (e.ctrlKey && e.key === "r") {
         e.preventDefault();
         if (sim.status !== "running") sim.run();

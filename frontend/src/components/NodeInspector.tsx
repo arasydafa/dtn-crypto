@@ -43,6 +43,11 @@ export default function NodeInspector({ node, nodeBundles, onSelectBundle, onClo
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
         <div>
           <Badge tone="navy">{role}</Badge>
+          {node.attack && (
+            <span className="ml-2">
+              <Badge tone="danger">Compromised: {node.attack}</Badge>
+            </span>
+          )}
         </div>
 
         <Tabs

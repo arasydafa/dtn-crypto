@@ -561,3 +561,28 @@ def test_relay_verify_is_accepted_and_reported() -> None:
     assert resp.status_code == 200, resp.text
     attacks = resp.json()["metrics"]["attacks"]
     assert attacks.get("relay_false_positive", 0) == 0
+
+
+def test_details_say_which_bundles_the_policy_withheld_and_which_nodes_are_compromised() -> None:
+    resp = client.post(
+        "/simulate",
+        json={
+            "nodes": 10,
+            "duration": 1800,
+            "message_rate": 2.0,
+            "seed": 4,
+            "attack": "tamper",
+            "attacker_fraction": 0.2,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    denied = [b for b in data["bundle_details"].values() if b["policy_denied"]]
+    assert len(denied) == data["metrics"]["policy_denied_bundles"] > 0
+    assert all(b["delivered"] and b["plaintext_preview"] == "" for b in denied)
+    readable = [
+        b for b in data["bundle_details"].values() if b["delivered"] and not b["policy_denied"]
+    ]
+    assert readable and all(b["plaintext_preview"] for b in readable)
+    attacked = [n for n in data["node_details"].values() if n["attack"]]
+    assert len(attacked) == 2 and {n["attack"] for n in attacked} == {"tamper"}

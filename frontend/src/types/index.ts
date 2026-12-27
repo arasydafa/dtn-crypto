@@ -73,6 +73,9 @@ export interface SimulationConfig {
     /** Fraction of nodes compromised when `attack` is set (0-0.5). */
     attacker_fraction?: number;
 
+    /** Honest nodes check the source signature of every copy they receive and refuse bad ones (instead of only the destination). */
+    relay_verify?: boolean;
+
     /** Scheduled contacts instead of random ones (node ids `node-0` ... `node-<nodes-1>`). */
     contact_plan?: ContactPlanEntry[] | null;
 
@@ -284,6 +287,8 @@ export interface BundleDetail {
 
     /** Whether integrity verification passed at the destination. Null if not yet delivered. */
     integrity_verified: boolean | null;
+    /** Delivered and authentic, but the CP-ABE policy withheld the content from the destination. */
+    policy_denied?: boolean;
 
     /** CP-ABE access policy string (e.g., `"role:receiver AND clearance:top"`). */
     cpabe_policy: string;
@@ -316,6 +321,9 @@ export interface NodeDetail {
 
     /** Number of bundles delivered to this node as the final destination. */
     delivered_count: number;
+
+    /** Attack this node was compromised with in the run (`blackhole`, `tamper`, `forge`, `insider`), if any. */
+    attack?: string | null;
 
     /** Number of bundles currently in this node's buffer. */
     buffer_count: number;

@@ -136,7 +136,16 @@ export default function BundleInspector({ bundle }: Props) {
                   {bundle.integrity_verified === null && (
                     <div className="text-ot-muted">Not yet verified</div>
                   )}
-                  {bundle.delivered && bundle.plaintext_preview && (
+                  {bundle.delivered && bundle.policy_denied && (
+                    <div className="flex flex-col gap-1">
+                      <Badge tone="warning">Unreadable: policy not satisfied</Badge>
+                      <div className="text-ot-muted">
+                        Delivered and authentic, but the destination's attributes do not satisfy
+                        the policy, so the content stayed encrypted.
+                      </div>
+                    </div>
+                  )}
+                  {bundle.delivered && !bundle.policy_denied && bundle.plaintext_preview && (
                     <div className="text-ot-text">{bundle.plaintext_preview}</div>
                   )}
                 </div>

@@ -62,6 +62,7 @@ const defaultConfig: SimulationConfig = {
   cpabe_backend: "simulated",
   attack: null,
   attacker_fraction: 0.2,
+  relay_verify: false,
 };
 
 /** Empty metrics object returned before any simulation has run. */

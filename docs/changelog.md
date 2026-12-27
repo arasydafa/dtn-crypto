@@ -4,7 +4,13 @@ All notable changes to the DTN Crypto Simulator project.
 
 ## [Unreleased]
 
+### Changed
+- **Web UI results no longer contradict themselves**: bundles the CP-ABE policy withheld are shown as "unreadable (policy)" *under* Delivered (they are part of it), a Readable chip shows the share the destinations could actually read, the bundle inspector no longer prints the plaintext of a bundle its destination could not read, and the "Overhead" chip is now "Copies/delivery"
+- Settings the server would reject are flagged next to the control before Run (real CP-ABE limits with an "Apply limits" button; CGR without a contact plan)
+- Fixed a layout bug that made the page taller than the window and scroll the top bar away; Ctrl+R / Ctrl+S no longer fire while typing in a field
+
 ### Added
+- API: `policy_denied` per bundle and `attack` per node in the result; web UI: a "Relays verify signatures" option with a "Stopped at relay" chip, and a "Compromised" badge in the node inspector
 - **Optional relay-side signature checks** (`--relay-verify`, API `relay_verify`): honest nodes refuse modified or forged copies on receipt instead of leaving it to the destination; new `relay_rejected`, `tamper_stopped_at_relay`, `forged_stopped_at_relay`, `relay_false_positive` counters and `RELAY_REJECT` events. Off by default, results unchanged when off
 - `--workers N` (and `run_batch(workers=N)`) runs batch simulations in parallel processes with identical results
 
