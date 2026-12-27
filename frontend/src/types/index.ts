@@ -79,6 +79,9 @@ export interface SimulationConfig {
     /** Every bundle is a group bundle (CP-ABE only, readable by everyone whose attributes satisfy the policy). Epidemic or Spray-and-Wait router only. */
     group_bundles?: boolean;
 
+    /** Charge simulated time for cryptography: reference encrypt/decrypt times of the CP-ABE backend times this factor (0 = free). */
+    crypto_cpu_slowdown?: number;
+
     /** Scheduled contacts instead of random ones (node ids `node-0` ... `node-<nodes-1>`). */
     contact_plan?: ContactPlanEntry[] | null;
 

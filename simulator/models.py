@@ -29,6 +29,8 @@ class EventType(Enum):
         BUNDLE_EXPIRE: A bundle's TTL has expired.
         BUNDLE_ARRIVE: A transmitted bundle finishes arriving at the receiver
             (contact start + transmission time + propagation delay).
+        BUNDLE_READY: A new bundle finishes being encrypted and may be forwarded
+            (only with a simulated crypto cost).
     """
 
     CONTACT_START = auto()
@@ -37,6 +39,7 @@ class EventType(Enum):
     BUNDLE_DELIVER = auto()
     BUNDLE_EXPIRE = auto()
     BUNDLE_ARRIVE = auto()
+    BUNDLE_READY = auto()
 
 
 @dataclass

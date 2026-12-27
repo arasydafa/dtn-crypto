@@ -35,6 +35,7 @@ from simulator.attacks import (
     tamper_bundle,
     try_abe_bypass,
 )
+from simulator.crypto_cost import CryptoCost
 from simulator.crypto_layer import CryptoLayer
 from simulator.metrics import MetricsCollector, SimulationMetrics
 from simulator.models import EventType, Node, SimBundle, SimEvent
@@ -126,8 +127,18 @@ class SimulationEngine:
             instead of leaving that to the destination. Off by default.
         group_bundles: If True, every bundle is a *group* bundle: CP-ABE only (no
             per-destination outer layer), addressed to everyone whose attributes satisfy
+<<<<<<< HEAD
             the policy. Reach is reported separately in ``metrics.group``. Epidemic or
             Spray-and-Wait routing only; not combined with the ``forge`` attack.
+=======
+            the policy. Reach is reported separately in ``metrics.group``. Epidemic routing
+            only; not combined with the ``forge`` attack.
+        crypto_slowdown: If above 0, charge simulated time for cryptography: a new bundle
+            can be forwarded only after its encryption time, and a delivery completes after
+            the decryption time. The reference times (see ``simulator.crypto_cost``) are
+            multiplied by this factor, so it models a slower processor. 0 (default) means
+            cryptography is free in simulated time, as before.
+>>>>>>> 062e01e (feat: optional cryptography cost in simulated time)
     """
 
     def __init__(
@@ -153,6 +164,7 @@ class SimulationEngine:
         rsa_key_pool: list[tuple[Any, Any]] | None = None,
         relay_verify: bool = False,
         group_bundles: bool = False,
+        crypto_slowdown: float = 0.0,
     ) -> None:
         """Initialize the simulation engine.
 
@@ -186,6 +198,7 @@ class SimulationEngine:
         self._rsa_key_pool = rsa_key_pool
         self._relay_verify = relay_verify
         self._group_bundles = group_bundles
+        self._crypto_cost = CryptoCost(cpabe_backend, crypto_slowdown)
         self.seed = seed
         self.output_path = output_path
         self._rng = random.Random(seed)
@@ -806,7 +819,8 @@ class SimulationEngine:
         if self._crypto is not None:
             self._crypto.encrypt_group_bundle(bundle, source_node)
         self._set_wire_size(bundle)
-        if not source_node.add_bundle(bundle):
+        encrypt_delay = self._crypto_cost.encrypt_s() if self._crypto_cost.enabled else 0.0
+        if encrypt_delay == 0.0 and not source_node.add_bundle(bundle):
             bundle.dropped = True
         self._all_bundles[bundle.bundle_id] = bundle
         self._metrics.register_bundle(bundle)
@@ -835,7 +849,10 @@ class SimulationEngine:
                 "event_data": event_data,
             }
         )
-        self._forward_during_contacts(source_node)
+        if encrypt_delay > 0.0:
+            self._schedule_ready(bundle, encrypt_delay)
+        else:
+            self._forward_during_contacts(source_node)
 
     def _handle_group_receive(self, bundle: SimBundle, receiver: Node, from_id: str) -> None:
         """A group bundle reached ``receiver``: eligible nodes read it once, all keep relaying.
@@ -847,7 +864,9 @@ class SimulationEngine:
         if nid in bundle.eligible and nid not in bundle.readers and self._crypto is not None:
             plaintext = self._crypto.decrypt_bundle(bundle, receiver, self.nodes.get(bundle.source))
             if plaintext is not None:
-                bundle.readers[nid] = self.current_time
+                bundle.readers[nid] = self.current_time + (
+                    self._crypto_cost.decrypt_s() if self._crypto_cost.enabled else 0.0
+                )
                 data = {"decrypt_time_ms": round(bundle.decrypt_time_ms or 0.0, 3)}
                 self._metrics.log_event(
                     "GROUP_READ",
@@ -947,7 +966,8 @@ class SimulationEngine:
         # Compute payload size for transmission time calculation
         self._set_wire_size(bundle)
 
-        if not source_node.add_bundle(bundle):
+        encrypt_delay = self._crypto_cost.encrypt_s() if self._crypto_cost.enabled else 0.0
+        if encrypt_delay == 0.0 and not source_node.add_bundle(bundle):
             bundle.dropped = True
             self._metrics.log_event(
                 "BUNDLE_DROPPED",
@@ -1015,6 +1035,38 @@ class SimulationEngine:
             )
 
         # A new bundle can use the contacts the source has right now.
+        if encrypt_delay > 0.0:
+            self._schedule_ready(bundle, encrypt_delay)
+        else:
+            self._forward_during_contacts(source_node)
+
+    def _schedule_ready(self, bundle: SimBundle, delay: float) -> None:
+        """Make a freshly encrypted bundle available to forwarding after ``delay`` seconds."""
+        heapq.heappush(
+            self._event_queue,
+            SimEvent(
+                time=self.current_time + delay,
+                event_type=EventType.BUNDLE_READY,
+                data={"bundle_id": bundle.bundle_id},
+            ),
+        )
+
+    def _handle_bundle_ready(self, event: SimEvent) -> None:
+        """A bundle has been encrypted: put it in the source's buffer and forward it."""
+        bundle = self._all_bundles.get(event.data["bundle_id"])
+        if bundle is None or bundle.is_expired(self.current_time):
+            return
+        source_node = self.nodes[bundle.source]
+        if not source_node.add_bundle(bundle):
+            bundle.dropped = True
+            self._metrics.log_event(
+                "BUNDLE_DROPPED",
+                self.current_time,
+                node_from=bundle.source,
+                bundle_id=bundle.bundle_id,
+                event_data={"reason": "buffer_full"},
+            )
+            return
         self._forward_during_contacts(source_node)
 
     def _handle_delivery(
@@ -1122,7 +1174,8 @@ class SimulationEngine:
 
         bundle.delivered = True
         bundle.policy_denied = denied
-        bundle.delivery_time = self.current_time
+        decrypt_delay = self._crypto_cost.decrypt_s() if self._crypto_cost.enabled else 0.0
+        bundle.delivery_time = self.current_time + decrypt_delay
         dest_node.delivered_count += 1
         # The destination consumes the bundle: free the buffer slot, and
         # remember the id so a later copy is never accepted (and decrypted,
@@ -1133,7 +1186,7 @@ class SimulationEngine:
         master = self._all_bundles.get(bundle.bundle_id)
         if master is not None and not master.delivered:
             master.delivered = True
-            master.delivery_time = self.current_time
+            master.delivery_time = self.current_time + decrypt_delay
             master.decrypt_time_ms = bundle.decrypt_time_ms
             master.hop_count = bundle.hop_count
             master.transmission_time_ms = bundle.transmission_time_ms
@@ -1262,6 +1315,8 @@ class SimulationEngine:
                 self._handle_bundle_create(event)
             elif event.event_type == EventType.BUNDLE_ARRIVE:
                 self._handle_bundle_arrive(event)
+            elif event.event_type == EventType.BUNDLE_READY:
+                self._handle_bundle_ready(event)
             elif event.event_type == EventType.BUNDLE_EXPIRE:
                 self._handle_bundle_expire(event)
 

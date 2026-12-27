@@ -26,6 +26,7 @@ export function configLabel(c: SimulationConfig): string {
   if (c.attack) parts.push(`${c.attack} ${Math.round((c.attacker_fraction ?? 0.2) * 100)}%`);
   if (c.relay_verify) parts.push("relay-verify");
   if (c.group_bundles) parts.push("group");
+  if (c.crypto_cpu_slowdown && c.crypto_cpu_slowdown > 0) parts.push(`crypto x${c.crypto_cpu_slowdown}`);
   if (c.contact_plan && c.contact_plan.length > 0) parts.push(`plan ${c.contact_plan.length}`);
   return parts.join(" · ");
 }

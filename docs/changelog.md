@@ -4,6 +4,10 @@ All notable changes to the DTN Crypto Simulator project.
 
 ## [Unreleased]
 
+### Added
+- Group bundles can also be carried by Spray-and-Wait (a limited number of copies, no direct-delivery phase); PRoPHET and CGR still refuse them
+- **Cryptography in simulated time** (opt-in `--crypto-cpu-slowdown F`, API `crypto_cpu_slowdown`, UI field): fixed reference encrypt/decrypt times per CP-ABE backend, scaled by F, delay when a new bundle can be forwarded and when a delivery completes. Off by default, results unchanged when off. See `docs/simulator/cli.md`
+
 ## [0.4.0] - 2026-12-27
 
 ### Changed
@@ -12,7 +16,6 @@ All notable changes to the DTN Crypto Simulator project.
 - Fixed a layout bug that made the page taller than the window and scroll the top bar away; Ctrl+R / Ctrl+S no longer fire while typing in a field
 
 ### Added
-- Group bundles can also be carried by Spray-and-Wait (a limited number of copies, no direct-delivery phase); PRoPHET and CGR still refuse them
 - Web UI: replay is a time slider (Space plays/pauses, Home/End jump) and the charts, gauge and event log follow the replay position instead of showing the end state; clicking an event-log row opens its bundle; the latency chart is plotted against simulated delivery time; graph nodes can be focused with Tab and opened with Enter
 - Web UI: compromised nodes are drawn with a red ring on the graph, the status line shows the share of simulated time elapsed while a run streams, and the Run button becomes Cancel while running
 - **Web UI: run history and baseline comparison.** The last 8 runs are kept; pin one and every later run shows its differences (ratio, readable share, latency, copies per delivery). The results bar says which settings produced the numbers and dims them when the sidebar has changed since. New Random seed field

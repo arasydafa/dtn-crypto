@@ -147,6 +147,7 @@ def _run_sync(
             attacker_fraction=config.attacker_fraction,
             relay_verify=config.relay_verify,
             group_bundles=config.group_bundles,
+            crypto_slowdown=config.crypto_cpu_slowdown,
         )
         metrics = engine.run()
         pcap_path = (
