@@ -9,8 +9,6 @@ import type { Replay } from "../hooks/useReplay";
 
 interface Props {
   replay: Replay;
-  /** Total number of events in the run. */
-  total: number;
 }
 
 const SPEEDS = [
@@ -26,13 +24,26 @@ function formatTime(seconds: number): string {
   return `${m}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export default function ReplayBar({ replay, total }: Props) {
-  const shown = replay.index ?? total;
+export default function ReplayBar({ replay }: Props) {
   return (
     <div
       className="absolute bottom-3 left-1/2 z-30 flex w-[min(680px,calc(100%-24px))] -translate-x-1/2 items-center gap-2 rounded-ot-md border border-ot-border bg-ot-bg px-3 py-2 shadow-ot-md"
       role="group"
-      aria-label="Replay controls"
+      aria-label="Replay controls (Space: play/pause, ←/→: step, Home/End: start/end)"
+      onKeyDown={(e) => {
+        const t = e.target as HTMLElement;
+        if (t.tagName === "BUTTON" || t.tagName === "SELECT") return;
+        if (e.key === " ") {
+          e.preventDefault();
+          replay.togglePlay();
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          replay.restart();
+        } else if (e.key === "End") {
+          e.preventDefault();
+          replay.showAll();
+        }
+      }}
     >
       <Button variant="ghost" size="sm" onClick={replay.restart} icon={<SkipBack size={14} aria-hidden />} title="Back to start" aria-label="Back to start" />
       <Button
@@ -49,10 +60,11 @@ export default function ReplayBar({ replay, total }: Props) {
         type="range"
         className="mx-1 h-1.5 min-w-0 flex-1 cursor-pointer accent-[var(--ot-navy)]"
         min={0}
-        max={total}
-        value={shown}
-        onChange={(e) => replay.seek(Number(e.target.value))}
-        aria-label="Replay position"
+        max={Math.max(1, Math.ceil(replay.endTime))}
+        step={Math.max(1, Math.round(replay.endTime / 200))}
+        value={Math.min(replay.time, Math.max(1, Math.ceil(replay.endTime)))}
+        onChange={(e) => replay.seekTime(Number(e.target.value))}
+        aria-label="Replay position (simulated time)"
         aria-valuetext={`${formatTime(replay.time)} of ${formatTime(replay.endTime)}`}
       />
 

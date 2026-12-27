@@ -37,6 +37,8 @@ export interface Replay {
   togglePlay: () => void;
   /** Jump to `i` events shown (pauses); `events.length` or more shows everything. */
   seek: (i: number) => void;
+  /** Jump to simulation time `t` seconds (pauses): shows every event up to then. */
+  seekTime: (t: number) => void;
   restart: () => void;
   showAll: () => void;
 }
@@ -115,6 +117,10 @@ export function useReplay(events: SimulationEvent[], runId: number): Replay {
       }
     },
     seek: (i: number) => update({ playing: false, index: i >= events.length ? null : Math.max(0, i) }),
+    seekTime: (t: number) => {
+      const i = upperBound(events, t);
+      update({ playing: false, index: i >= events.length ? null : i });
+    },
     restart: () => update({ playing: false, index: 0 }),
     showAll: () => update({ playing: false, index: null }),
   };

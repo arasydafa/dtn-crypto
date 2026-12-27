@@ -21,6 +21,11 @@ import NetworkStats from "./NetworkStats";
 import EventLog from "./EventLog";
 import AppLog from "./AppLog";
 
+/** Metrics with the final outcome counts removed, so the delivery gauge counts the events shown. */
+function liveMetrics(m: MetricsResponse): MetricsResponse {
+    return { ...m, total_bundles: 0, delivered_bundles: 0, policy_denied_bundles: 0, group: undefined };
+}
+
 /** Props for the MetricsPanel component. */
 interface Props {
   /** Current simulation metrics. */
@@ -37,6 +42,12 @@ interface Props {
 
   /** Callback to clear all application log entries. */
   onClearAppLogs: () => void;
+
+  /** True while a finished run is being replayed: the charts then follow the events shown, not the final metrics. */
+  replaying?: boolean;
+
+  /** Open a bundle in the inspector (used by clicking an event-log row). */
+  onSelectBundle?: (id: string) => void;
 }
 
 /**
@@ -45,7 +56,7 @@ interface Props {
  * **Collapsed state**: horizontal summary bar with key metrics.
  * **Expanded state**: three tabs (Charts / Sim Events / App Log).
  */
-export default function MetricsPanel({ metrics, events, open, appLogs, onClearAppLogs }: Props) {
+export default function MetricsPanel({ metrics, events, open, appLogs, onClearAppLogs, replaying = false, onSelectBundle }: Props) {
     const [tab, setTab] = useState("charts");
     // Charts hold theme colours in their Chart.js options, so they are remounted on theme change.
     const theme = themeName();
@@ -100,7 +111,7 @@ export default function MetricsPanel({ metrics, events, open, appLogs, onClearAp
             <div className="min-h-0 flex-1 overflow-y-auto">
                 {tab === "charts" && (
                     <div className="grid grid-cols-1 items-start gap-3.5 p-3 md:grid-cols-2 xl:grid-cols-3">
-                        <DeliveryGauge metrics={metrics} delivered={delivered} total={total} />
+                        <DeliveryGauge metrics={replaying ? liveMetrics(metrics) : metrics} delivered={delivered} total={total} />
                         <LatencyChart key={`latency-${theme}`} events={events} />
                         <CryptoChart key={`crypto-${theme}`} metrics={metrics} />
                         <StatusChart key={`status-${theme}`} metrics={metrics} events={events} />
@@ -108,7 +119,7 @@ export default function MetricsPanel({ metrics, events, open, appLogs, onClearAp
                         <NetworkStats metrics={metrics} events={events} />
                     </div>
                 )}
-                {tab === "events" && <div className="px-4 py-2"><EventLog events={events} /></div>}
+                {tab === "events" && <div className="px-4 py-2"><EventLog events={events} onSelectBundle={onSelectBundle} /></div>}
                 {tab === "applog" && <div className="px-4 py-2"><AppLog logs={appLogs} onClear={onClearAppLogs} /></div>}
             </div>
         </>
