@@ -25,10 +25,11 @@ describe("deliveryBreakdown", () => {
 
   it("shows how many delivered bundles the policy withheld, only when there are some", () => {
     const none = deliveryBreakdown(final, 0, 0).rows.map((r) => r.label);
-    expect(none).not.toContain("Denied by policy");
+    expect(none).not.toContain("unreadable (policy)");
     const some = { ...final, policy_denied_bundles: 6 } as MetricsResponse;
     const { rows, ratio } = deliveryBreakdown(some, 0, 0);
-    expect(value(rows, "Denied by policy")).toBe(6);
+    expect(value(rows, "unreadable (policy)")).toBe(6);
+    expect(rows.find((r) => r.label === "unreadable (policy)")?.sub).toBe(true);
     expect(value(rows, "Delivered")).toBe(29);
     expect(ratio).toBeCloseTo(29 / 69);
   });

@@ -1198,13 +1198,18 @@ class SimulationEngine:
 
         details: dict[str, dict[str, Any]] = {}
         for bid, b in self._all_bundles.items():
+            # The simulator knows the plaintext, but a destination the policy refused never
+            # read it: do not show it as if it had.
             plaintext_preview = (
-                b.payload.decode("utf-8", errors="replace")[:120] if b.payload else ""
+                b.payload.decode("utf-8", errors="replace")[:120]
+                if b.payload and not b.policy_denied
+                else ""
             )
             encrypted_preview = None
             if b.encrypted_payload is not None:
                 encrypted_preview = json.dumps(b.encrypted_payload)[:80]
             details[bid] = {
+                "policy_denied": b.policy_denied,
                 "bundle_id": b.bundle_id,
                 "source": b.source,
                 "destination": b.destination,
@@ -1255,5 +1260,6 @@ class SimulationEngine:
                 "delivered_count": node.delivered_count,
                 "buffer_count": len(node.buffer),
                 "rsa_public_key_pem": pem_preview,
+                "attack": self._attackers.get(nid),
             }
         return details

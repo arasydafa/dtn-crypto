@@ -195,6 +195,7 @@ class BundleDetail(BaseModel):
     payload_hash: str = ""
     integrity_verified: bool | None = None
     cpabe_policy: str = ""
+    policy_denied: bool = False
     plaintext_preview: str = ""
     encrypted_preview: str | None = None
 
@@ -207,6 +208,7 @@ class NodeDetail(BaseModel):
     delivered_count: int = 0
     buffer_count: int = 0
     rsa_public_key_pem: str = ""
+    attack: str | None = None
 
 
 class SimulationResult(BaseModel):

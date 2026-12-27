@@ -12,6 +12,8 @@ import { Settings, FileText, Layers, Package, Download, ShieldCheck } from "luci
 import type { SimulationConfig, BundleDetail, InspectorTarget } from "../types";
 import FileUpload from "./FileUpload";
 import ContactPlanInput from "./ContactPlanInput";
+import { settingNotes } from "./settingsCheck";
+import type { SettingNote } from "./settingsCheck";
 import { useState } from "react";
 
 /** Props for the Sidebar component. */
@@ -95,6 +97,38 @@ const filterOptions = [
     { key: "intransit", label: "In Transit" },
 ];
 
+/** Problems with the current settings, shown under the control that causes them. */
+function Notes({
+    notes,
+    onApply,
+}: {
+    notes: SettingNote[];
+    onApply: (patch: Partial<SimulationConfig>) => void;
+}) {
+    if (notes.length === 0) return null;
+    return (
+        <div className="flex flex-col gap-1.5" role="status">
+            {notes.map((n) => (
+                <p key={n.text} className="text-xs text-warning">
+                    {n.text}
+                    {n.fix && (
+                        <>
+                            {" "}
+                            <button
+                                type="button"
+                                className="underline underline-offset-2"
+                                onClick={() => onApply(n.fix!.patch)}
+                            >
+                                {n.fix.label}
+                            </button>
+                        </>
+                    )}
+                </p>
+            ))}
+        </div>
+    );
+}
+
 function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-ot-muted">
@@ -141,6 +175,7 @@ export default function Sidebar({
     }
 
     const presets = getPresets();
+    const notes = settingNotes(config);
     const bundleCounts = {
         all: bundleDetails.length,
         delivered: bundleDetails.filter((b) => b.delivered).length,
@@ -153,7 +188,7 @@ export default function Sidebar({
         <>
             {/* Below md the sidebar is a drawer over the graph; tapping the backdrop closes it. */}
             <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={onToggleSidebar} aria-hidden />
-        <div className="fixed inset-y-0 left-0 z-50 flex w-[min(85vw,300px)] flex-shrink-0 flex-col gap-5 overflow-y-auto border-r border-ot-border bg-ot-bg p-5 shadow-ot-lg md:static md:z-auto md:w-[280px] md:shadow-none">
+        <div className="fixed inset-y-0 left-0 z-50 flex w-[min(85vw,300px)] flex-shrink-0 flex-col gap-5 overflow-y-auto border-r border-ot-border bg-ot-bg p-5 shadow-ot-lg md:relative md:z-auto md:w-[280px] md:shadow-none">
             <div className="flex flex-col gap-2.5">
                 <SectionTitle icon={<Layers size={16} aria-hidden />}>Scenarios</SectionTitle>
                 <div className="flex flex-col gap-1.5">
@@ -189,6 +224,7 @@ export default function Sidebar({
                     <option value="spray">Spray-and-Wait (Binary)</option>
                     <option value="cgr">CGR (needs a contact plan)</option>
                 </Select>
+                <Notes notes={notes.filter((n) => n.field === "router")} onApply={onConfigChange} />
 
                 <Slider
                     label={`Node Count (${config.nodes})`}
@@ -235,6 +271,7 @@ export default function Sidebar({
                     <option value="bsw07">Real BSW07 · BLS12-381 (~120-bit, slow)</option>
                     <option value="bsw07-bn254">Real BSW07 · BN254 (legacy ~100-bit, slow)</option>
                 </Select>
+                <Notes notes={notes.filter((n) => n.field === "cpabe")} onApply={onConfigChange} />
 
                 <Select
                     label="Simulated Attack"
@@ -253,6 +290,7 @@ export default function Sidebar({
                 </Select>
 
                 {config.attack && (
+                    <>
                     <Slider
                         label={`Compromised Nodes (${Math.round((config.attacker_fraction ?? 0.2) * 100)}%)`}
                         showValue={false}
@@ -261,6 +299,20 @@ export default function Sidebar({
                         value={Math.round((config.attacker_fraction ?? 0.2) * 100)}
                         onChange={(v) => onConfigChange({ attacker_fraction: v / 100 })}
                     />
+                    <label className="flex items-start gap-2 text-xs text-ot-muted">
+                        <input
+                            type="checkbox"
+                            className="mt-0.5"
+                            checked={config.relay_verify ?? false}
+                            onChange={(e) => onConfigChange({ relay_verify: e.target.checked })}
+                        />
+                        <span>
+                            <span className="text-ot-text">Relays verify signatures</span>
+                            <br />
+                            Honest nodes refuse modified or forged copies on receipt, not only the destination.
+                        </span>
+                    </label>
+                    </>
                 )}
             </div>
 
