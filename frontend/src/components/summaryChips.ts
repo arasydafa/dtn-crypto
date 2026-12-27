@@ -21,9 +21,21 @@ export const toneClass: Record<Tone, string> = {
   warn: "text-warning",
 };
 
+function groupChips(m: MetricsResponse): Chip[] {
+  const g = m.group ?? {};
+  return [
+    { label: "Eligible reached", value: `${g.eligible_reached ?? 0}/${g.eligible_total ?? 0}`, title: "Group bundles: nodes whose attributes satisfy the policy that read the bundle / that could" },
+    { label: "Reach", value: `${((g.reach_ratio ?? 0) * 100).toFixed(1)}%`, tone: (g.reach_ratio ?? 0) >= 0.5 ? "good" : "warn" },
+    { label: "First read", value: `${(g.avg_first_read_s ?? 0).toFixed(0)}s`, title: "Average time until the first eligible node read a bundle" },
+    { label: "Last read", value: `${(g.avg_last_read_s ?? 0).toFixed(0)}s`, title: "Average time until the last eligible node that was reached read a bundle" },
+    { label: "Copies sent", value: String(m.total_transfers), title: "Total bundle transfers between nodes" },
+  ];
+}
+
 export function summaryChips(m: MetricsResponse): { results: Chip[]; security: Chip[] } {
   const overhead = m.delivered_bundles > 0 ? (m.total_transfers - m.delivered_bundles) / m.delivered_bundles : null;
-  const results: Chip[] = [
+  const isGroup = (m.group?.bundles ?? 0) > 0;
+  const results: Chip[] = isGroup ? groupChips(m) : [
     { label: "Delivered", value: `${m.delivered_bundles}/${m.total_bundles}`, title: "Bundles delivered / created" },
     { label: "Ratio", value: `${(m.delivery_ratio * 100).toFixed(1)}%`, tone: m.delivery_ratio >= 0.5 ? "good" : "warn" },
     { label: "Latency", value: `${m.avg_latency_seconds.toFixed(0)}s`, title: "Average delivery latency (simulated time)" },
@@ -31,7 +43,7 @@ export function summaryChips(m: MetricsResponse): { results: Chip[]; security: C
     { label: "Crypto", value: `${(m.avg_encrypt_overhead_ms + m.avg_decrypt_overhead_ms).toFixed(1)} ms`, title: "Average encrypt + decrypt time per bundle" },
   ];
 
-  if ((m.policy_denied_bundles ?? 0) > 0) {
+  if (!isGroup && (m.policy_denied_bundles ?? 0) > 0) {
     results.splice(2, 0, {
       label: "Readable",
       value: `${((m.readable_ratio ?? 0) * 100).toFixed(1)}%`,

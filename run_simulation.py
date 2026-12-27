@@ -183,6 +183,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--group-bundles",
+        action="store_true",
+        help=(
+            "Every bundle is a group bundle: CP-ABE only, readable by every node whose "
+            "attributes satisfy the policy (epidemic router only). Confidentiality then rests "
+            "entirely on CP-ABE, so use --cpabe-backend bsw07 for any security claim"
+        ),
+    )
+    parser.add_argument(
         "--contact-plan",
         type=str,
         default=None,
@@ -379,6 +388,7 @@ def run_single(args: argparse.Namespace) -> SimulationMetrics:
         attack=args.attack,
         attacker_fraction=args.attacker_fraction,
         relay_verify=args.relay_verify,
+        group_bundles=args.group_bundles,
     )
 
     return engine.run()
@@ -420,6 +430,7 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
             attack=args.attack,
             attacker_fraction=args.attacker_fraction,
             relay_verify=args.relay_verify,
+            group_bundles=args.group_bundles,
             rsa_key_pool=key_pool,
         )
 
@@ -468,6 +479,7 @@ def run_batch_mode(args: argparse.Namespace) -> None:
         router_params=router_options(args),
         workers=args.workers,
         relay_verify=args.relay_verify,
+        group_bundles=args.group_bundles,
     )
     print(file=sys.stderr)
     print(format_batch_table(summarize_batch(results), len(seeds)))

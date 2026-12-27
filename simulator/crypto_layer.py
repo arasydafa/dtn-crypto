@@ -185,6 +185,33 @@ class CryptoLayer:
         elapsed_ms = (time.perf_counter() - start) * 1000
         bundle.encrypt_time_ms = elapsed_ms
 
+    def encrypt_group_bundle(self, bundle: SimBundle, source_node: Node) -> None:
+        """Encrypt a group bundle: CP-ABE only, signed by the source (no outer layer)."""
+        if not bundle.payload or source_node.rsa_private_key is None:
+            return
+        start = time.perf_counter()
+        try:
+            secure_bundle = self._bundle_builder.create_group_bundle(
+                payload=bundle.payload,
+                source=bundle.source,
+                group=bundle.destination.removeprefix("group:"),
+                policy=Policy(bundle.cpabe_policy or "role:receiver OR role:node"),
+                source_private_key=source_node.rsa_private_key,
+                ttl=bundle.ttl,
+                priority=BundlePriority(bundle.priority),
+                max_hop_count=bundle.max_hop_count,
+                bundle_id=bundle.bundle_id,
+                creation_time=bundle.creation_time,
+            )
+        except Exception:
+            logger.exception("Group encryption failed for bundle %s", bundle.bundle_id)
+            return
+        bundle.signature = secure_bundle.signature
+        bundle.authenticated = secure_bundle.metadata.authenticated
+        bundle.encrypted_payload = secure_bundle.encrypted_payload
+        bundle.payload_hash = secure_bundle.metadata.payload_hash
+        bundle.encrypt_time_ms = (time.perf_counter() - start) * 1000
+
     @staticmethod
     def _secure_bundle(bundle: SimBundle) -> SecureBundle:
         """Rebuild the library-level SecureBundle that a simulation bundle stands for."""
@@ -197,9 +224,10 @@ class CryptoLayer:
             priority=BundlePriority(bundle.priority),
             max_hop_count=bundle.max_hop_count,
             is_encrypted=True,
-            crypto_layers=["cpabe", "rsa_aes"],
+            crypto_layers=["cpabe"] if bundle.mode == "group" else ["cpabe", "rsa_aes"],
             payload_hash=bundle.payload_hash,
             authenticated=bundle.authenticated,
+            mode=bundle.mode,
         )
         assert bundle.encrypted_payload is not None
         return SecureBundle(
@@ -265,7 +293,8 @@ class CryptoLayer:
         if bundle.encrypted_payload is None:
             return bundle.payload if bundle.payload else None
 
-        if dest_node.rsa_private_key is None or dest_node.cpabe_user_key is None:
+        needs_rsa = bundle.mode != "group"
+        if (needs_rsa and dest_node.rsa_private_key is None) or dest_node.cpabe_user_key is None:
             logger.warning(
                 "Cannot decrypt bundle %s: node %s missing keys",
                 bundle.bundle_id,

@@ -89,6 +89,10 @@ class BundleMetadata:
             control: integrity comes from AES-GCM and the source signature.
         authenticated: Always True for bundles built by this library (the header is bound to
             the ciphertext). It is informational and never trusted when decrypting.
+        mode: ``"unicast"`` (default: RSA-AES to one destination node, then CP-ABE) or
+            ``"group"`` (CP-ABE only, addressed to a group endpoint such as ``group:medics``;
+            anyone whose attributes satisfy the policy can read it, nobody else). The mode is
+            part of the signed header, so it cannot be switched in transit.
     """
 
     bundle_id: str
@@ -103,6 +107,7 @@ class BundleMetadata:
     crypto_layers: list[str] = field(default_factory=list)
     payload_hash: str = ""
     authenticated: bool = False
+    mode: str = "unicast"
 
     def header_bytes(self) -> bytes:
         """Canonical encoding of the *immutable* header fields.
@@ -123,6 +128,9 @@ class BundleMetadata:
             "priority": int(self.priority),
             "max_hop_count": self.max_hop_count,
         }
+        if self.mode != "unicast":
+            # Only added for non-default modes, so unicast headers stay byte-identical.
+            header["mode"] = self.mode
         return json.dumps(header, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
     def is_expired(self, current_time: float | None = None) -> bool:
@@ -167,6 +175,7 @@ class BundleMetadata:
             "crypto_layers": self.crypto_layers,
             "payload_hash": self.payload_hash,
             "authenticated": self.authenticated,
+            "mode": self.mode,
         }
 
     @classmethod
@@ -192,6 +201,7 @@ class BundleMetadata:
             crypto_layers=list(data["crypto_layers"]),
             payload_hash=str(data.get("payload_hash", "")),
             authenticated=bool(data.get("authenticated", False)),
+            mode=str(data.get("mode", "unicast")),
         )
 
 
@@ -210,6 +220,9 @@ def payload_fingerprint(encrypted_payload: dict[str, str]) -> str:
         Hex digest, length-prefixed so field boundaries cannot be shifted.
     """
     digest = hashlib.sha256()
+    if "cpabe_ciphertext" in encrypted_payload:  # group bundle: no outer layer
+        digest.update(str(encrypted_payload["cpabe_ciphertext"]).encode("ascii"))
+        return digest.hexdigest()
     for name in ("encrypted_key", "nonce", "ciphertext"):
         raw = str(encrypted_payload.get(name, "")).encode("ascii")
         digest.update(len(raw).to_bytes(4, "big"))
@@ -257,20 +270,22 @@ class SecureBundle:
         inner CP-ABE ciphertext and the GCM tag) and the signature if present, plus
         a 4-byte length prefix for each variable field. The associated data is not
         counted: it is recomputed from the header. The inner CP-ABE ciphertext is
-        currently serialized as JSON, so a binary encoding of it would save some more.
+        serialized in its compact binary form (``CPABECiphertext.to_bytes``). A group
+        bundle has no outer layer: just the CP-ABE ciphertext.
 
         Returns:
             The size in bytes.
         """
         from .utils import base64_to_bytes
 
+        if self.metadata.mode == "group":
+            fields = ["cpabe_ciphertext"]
+        else:
+            fields = ["encrypted_key", "nonce", "ciphertext"]
         raw = [
             len(self.metadata.header_bytes()),
             4,
-            *(
-                len(base64_to_bytes(self.encrypted_payload[k]))
-                for k in ("encrypted_key", "nonce", "ciphertext")
-            ),
+            *(len(base64_to_bytes(self.encrypted_payload[k])) for k in fields),
         ]
         if self.signature:
             raw.append(len(base64.urlsafe_b64decode(self.signature.encode("ascii"))))
@@ -305,7 +320,7 @@ class SecureBundle:
 
     def decrypt_payload(
         self,
-        rsa_private_key: rsa.RSAPrivateKey,
+        rsa_private_key: rsa.RSAPrivateKey | None,
         cpabe_user_key: CPABEUserKey,
         cpabe_public_params: CPABEPublicParams,
         cpabe_service: CPABEBackend,
@@ -321,7 +336,8 @@ class SecureBundle:
         2. CP-ABE decryption (inner layer) to recover plaintext
 
         Args:
-            rsa_private_key: The destination node's RSA private key.
+            rsa_private_key: The destination node's RSA private key (unused, may be
+                ``None``, for group bundles).
             cpabe_user_key: The user's CP-ABE attribute-based key.
             cpabe_public_params: CP-ABE public parameters.
             cpabe_service: The CP-ABE service instance for decryption.
@@ -345,10 +361,18 @@ class SecureBundle:
                 "to verify its signature, or None to skip source authentication on purpose "
                 "(without it anyone who knows your public key can forge a bundle)."
             )
+        if self.metadata.mode == "group" and source_public_key is None:
+            # A group bundle has no outer AEAD binding its header: the signature is the
+            # only thing tying the header to the ciphertext, so it may never be skipped.
+            raise BundleAuthenticationError(
+                f"Group bundle {self.metadata.bundle_id} must be verified against its source"
+            )
         if source_public_key is not None and not self.verify_signature(source_public_key):
             raise BundleAuthenticationError(
                 f"Invalid or missing source signature for bundle {self.metadata.bundle_id}"
             )
+        if self.metadata.mode == "group":
+            return self._decrypt_group(cpabe_user_key, cpabe_public_params, cpabe_service)
         try:
             # Layer 2 (Outer): RSA-AES hybrid decryption
             hybrid_ct = HybridCiphertext.from_dict(self.encrypted_payload)
@@ -357,6 +381,8 @@ class SecureBundle:
             # recompute the AAD from the header we were handed, so header tampering
             # fails the GCM tag.
             hybrid_ct = dataclasses.replace(hybrid_ct, aad=self.metadata.header_bytes())
+            if rsa_private_key is None:
+                raise ValueError("a unicast bundle needs the destination's RSA private key")
             cpabe_ct_bytes = hybrid_decrypt(hybrid_ct, rsa_private_key)
         except Exception as e:
             raise BundleAuthenticationError(
@@ -381,6 +407,30 @@ class SecureBundle:
             ) from e
 
         return plaintext
+
+    def _decrypt_group(
+        self,
+        cpabe_user_key: CPABEUserKey,
+        cpabe_public_params: CPABEPublicParams,
+        cpabe_service: CPABEBackend,
+    ) -> bytes:
+        """CP-ABE decryption of a group bundle (the signature was verified by the caller)."""
+        from .utils import base64_to_bytes
+
+        try:
+            cpabe_ct = CPABECiphertext.from_bytes(
+                base64_to_bytes(self.encrypted_payload["cpabe_ciphertext"])
+            )
+        except Exception as e:
+            raise BundleDecryptionError(
+                f"CP-ABE ciphertext deserialization failed for bundle {self.metadata.bundle_id}: {e}"
+            ) from e
+        try:
+            return cpabe_service.decrypt(cpabe_ct, cpabe_user_key, cpabe_public_params)
+        except CPABEDecryptionError as e:
+            raise BundlePolicyError(
+                f"CP-ABE decryption failed for bundle {self.metadata.bundle_id}: {e}"
+            ) from e
 
     def to_dict(self) -> dict[str, object]:
         """Serialize the secure bundle to a dictionary.
@@ -554,4 +604,83 @@ class BundleBuilder:
         bundle.metadata.payload_hash = payload_fingerprint(bundle.encrypted_payload)
         if source_private_key is not None:
             bundle.sign(source_private_key)
+        return bundle
+
+    def create_group_bundle(
+        self,
+        payload: bytes,
+        source: str,
+        group: str,
+        policy: Policy,
+        source_private_key: rsa.RSAPrivateKey,
+        ttl: int = 3600,
+        priority: BundlePriority = BundlePriority.NORMAL,
+        max_hop_count: int = 32,
+        bundle_id: str | None = None,
+        creation_time: float | None = None,
+    ) -> SecureBundle:
+        """Create a bundle addressed to a *group*: everyone whose attributes satisfy ``policy``.
+
+        There is no outer RSA-AES layer, because that layer needs to know the
+        recipient. One CP-ABE ciphertext serves every present and future member of the
+        group, and relays store and forward it without being able to read it.
+
+        Consequences, on purpose visible here:
+
+        * Confidentiality rests **entirely** on CP-ABE. With the ``simulated`` backend
+          (a research stand-in, not cryptography) a group bundle is readable by anyone;
+          only the real backend protects it.
+        * Nothing but the source signature binds the header (destination, TTL, ...) to
+          the ciphertext, so the signature is mandatory and cannot be skipped when
+          decrypting.
+
+        Args:
+            payload: The plaintext data to protect.
+            source: Source node identifier.
+            group: Group name; the destination endpoint becomes ``group:<name>``.
+            policy: CP-ABE access policy defining the group.
+            source_private_key: The source's signing key (required).
+            ttl: Time-to-live in seconds.
+            priority: Bundle priority level.
+            max_hop_count: Maximum hops before the bundle is dropped.
+            bundle_id: Optional bundle ID. Auto-generated UUID if None.
+            creation_time: Optional creation timestamp.
+
+        Returns:
+            A signed group SecureBundle.
+
+        Raises:
+            ValueError: If the payload is empty.
+        """
+        if not payload:
+            raise ValueError("Payload must not be empty.")
+        if bundle_id is None:
+            bundle_id = str(uuid.uuid4())
+        if creation_time is None:
+            creation_time = current_timestamp()
+
+        from .utils import bytes_to_base64
+
+        cpabe_ct = self._cpabe_service.encrypt(payload, self._cpabe_public_params, policy)
+        metadata = BundleMetadata(
+            bundle_id=bundle_id,
+            source=source,
+            destination=f"group:{group}",
+            creation_time=creation_time,
+            ttl=ttl,
+            priority=priority,
+            hop_count=0,
+            max_hop_count=max_hop_count,
+            is_encrypted=True,
+            crypto_layers=["cpabe"],
+            authenticated=True,
+            mode="group",
+        )
+        bundle = SecureBundle(
+            metadata=metadata,
+            encrypted_payload={"cpabe_ciphertext": bytes_to_base64(cpabe_ct.to_bytes())},
+            cpabe_policy=policy.policy_string,
+        )
+        bundle.metadata.payload_hash = payload_fingerprint(bundle.encrypted_payload)
+        bundle.sign(source_private_key)
         return bundle

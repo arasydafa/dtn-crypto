@@ -586,3 +586,15 @@ def test_details_say_which_bundles_the_policy_withheld_and_which_nodes_are_compr
     assert readable and all(b["plaintext_preview"] for b in readable)
     attacked = [n for n in data["node_details"].values() if n["attack"]]
     assert len(attacked) == 2 and {n["attack"] for n in attacked} == {"tamper"}
+
+
+def test_group_bundles_through_the_api() -> None:
+    ok = client.post(
+        "/simulate",
+        json={"nodes": 10, "duration": 1200, "message_rate": 2.0, "seed": 4, "group_bundles": True},
+    )
+    assert ok.status_code == 200, ok.text
+    g = ok.json()["metrics"]["group"]
+    assert g["bundles"] > 0 and 0 < g["reach_ratio"] <= 1
+    bad = client.post("/simulate", json={"group_bundles": True, "router": "spray"})
+    assert bad.status_code == 422

@@ -7,6 +7,20 @@ import type { MetricsResponse } from "../../types";
 
 /** Outcome counts for the breakdown, from final metrics or live counts. */
 export function deliveryBreakdown(metrics: MetricsResponse, delivered: number, total: number) {
+  const g = metrics.group;
+  if (g && (g.bundles ?? 0) > 0) {
+    // Group run: what matters is how many eligible readers each bundle reached.
+    const total = g.eligible_total ?? 0;
+    const reached = g.eligible_reached ?? 0;
+    return {
+      created: total,
+      ratio: total > 0 ? reached / total : null,
+      rows: [
+        { label: "Read", value: reached, color: "#36d399" },
+        { label: "Not reached", value: Math.max(0, total - reached), color: "#facc15" },
+      ] as { label: string; value: number; color: string; sub?: boolean }[],
+    };
+  }
   const final = metrics.total_bundles > 0;
   const created = final ? metrics.total_bundles : total;
   const done = final ? metrics.delivered_bundles : delivered;

@@ -46,5 +46,18 @@ export function settingNotes(config: SimulationConfig): SettingNote[] {
       text: "CGR routes over a known contact plan: add one in the Contact plan section below.",
     });
   }
+  if (config.group_bundles && config.router !== "epidemic") {
+    notes.push({
+      field: "router",
+      text: "Group bundles are carried by the Epidemic router only.",
+      fix: { label: "Use Epidemic", patch: { router: "epidemic" } },
+    });
+  }
+  if (config.group_bundles && backend === "simulated") {
+    notes.push({
+      field: "cpabe",
+      text: "Group bundles have no other protection than CP-ABE, and the simulated backend is not secure: any node can read them. Pick a real BSW07 backend for a meaningful result.",
+    });
+  }
   return notes;
 }

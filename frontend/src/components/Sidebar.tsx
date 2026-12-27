@@ -224,6 +224,20 @@ export default function Sidebar({
                     <option value="spray">Spray-and-Wait (Binary)</option>
                     <option value="cgr">CGR (needs a contact plan)</option>
                 </Select>
+                <label className="flex items-start gap-2 text-xs text-ot-muted">
+                    <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={config.group_bundles ?? false}
+                        onChange={(e) => onConfigChange({ group_bundles: e.target.checked })}
+                    />
+                    <span>
+                        <span className="text-ot-text">Group bundles</span>
+                        <br />
+                        One CP-ABE ciphertext for everyone whose attributes satisfy the policy.
+                        Epidemic router only. Not confidential with the simulated CP-ABE.
+                    </span>
+                </label>
                 <Notes notes={notes.filter((n) => n.field === "router")} onApply={onConfigChange} />
 
                 <Slider

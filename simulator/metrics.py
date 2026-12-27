@@ -63,6 +63,7 @@ class SimulationMetrics:
     policy_denied_bundles: int = 0
     readable_ratio: float = 0.0
     cpabe_backend: str = "none"
+    group: dict[str, float] = field(default_factory=dict)
     avg_latency_seconds: float = 0.0
     latencies: list[float] = field(default_factory=list)
     bundle_drop_rate: float = 0.0
@@ -160,10 +161,14 @@ class MetricsCollector:
             total_transfers=self._total_transfers,
         )
 
-        metrics.total_bundles = len(self._bundles)
+        # Group bundles have no single destination, so they are reported as their own family
+        # (see ``metrics.group``) and left out of the unicast delivery counters.
+        group_bundles = [b for b in self._bundles if b.mode == "group"]
+        unicast = [b for b in self._bundles if b.mode != "group"]
+        metrics.total_bundles = len(unicast)
 
         # Count outcomes
-        for bundle in self._bundles:
+        for bundle in unicast:
             if bundle.delivered:
                 metrics.delivered_bundles += 1
                 if bundle.policy_denied:
@@ -220,8 +225,28 @@ class MetricsCollector:
                 metrics.transmission_times_ms
             )
 
+        if group_bundles:
+            metrics.group = self._group_metrics(group_bundles)
         metrics.attacks = dict(sorted(self.attack_stats.items()))
         return metrics
+
+    @staticmethod
+    def _group_metrics(bundles: list[SimBundle]) -> dict[str, float]:
+        """Reach of group bundles among the nodes whose attributes satisfy the policy."""
+        eligible_total = sum(len(b.eligible) for b in bundles)
+        reached = sum(len(b.readers) for b in bundles)
+        first = [min(b.readers.values()) - b.creation_time for b in bundles if b.readers]
+        last = [max(b.readers.values()) - b.creation_time for b in bundles if b.readers]
+        full = sum(1 for b in bundles if b.eligible and len(b.readers) == len(b.eligible))
+        return {
+            "bundles": len(bundles),
+            "eligible_total": eligible_total,
+            "eligible_reached": reached,
+            "reach_ratio": round(reached / eligible_total, 4) if eligible_total else 0.0,
+            "bundles_fully_delivered": full,
+            "avg_first_read_s": round(sum(first) / len(first), 3) if first else 0.0,
+            "avg_last_read_s": round(sum(last) / len(last), 3) if last else 0.0,
+        }
 
     def get_event_log(self) -> list[dict[str, Any]]:
         """Get the full event log.
@@ -268,6 +293,7 @@ class MetricsCollector:
             "total_transfers": metrics.total_transfers,
             "integrity_failures": metrics.integrity_failures,
             "attacks": metrics.attacks,
+            **({"group": metrics.group} if metrics.group else {}),
             "hop_count_distribution": {
                 str(k): v for k, v in sorted(metrics.hop_count_distribution.items())
             },

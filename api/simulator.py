@@ -76,6 +76,7 @@ def _metrics_to_response(metrics: Any) -> MetricsResponse:
         expired_bundles=metrics.expired_bundles,
         delivery_ratio=round(metrics.delivery_ratio, 4),
         policy_denied_bundles=metrics.policy_denied_bundles,
+        group=metrics.group,
         readable_ratio=round(metrics.readable_ratio, 4),
         cpabe_backend=metrics.cpabe_backend,
         avg_latency_seconds=round(metrics.avg_latency_seconds, 3),
@@ -145,6 +146,7 @@ def _run_sync(
             attack=config.attack,
             attacker_fraction=config.attacker_fraction,
             relay_verify=config.relay_verify,
+            group_bundles=config.group_bundles,
         )
         metrics = engine.run()
         pcap_path = (
