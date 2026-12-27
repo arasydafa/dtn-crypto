@@ -224,6 +224,15 @@ export default function NetworkGraph({ numNodes, events, onNodeSelect, highlight
             .attr("r", 12)
             .attr("filter", "url(#glow)")
             .attr("cursor", "pointer")
+            .attr("tabindex", 0)
+            .attr("role", "button")
+            .attr("aria-label", (d: GraphNode) => `Open ${d.id}`)
+            .on("keydown", function (event: KeyboardEvent, d: GraphNode) {
+                if ((event.key === "Enter" || event.key === " ") && onNodeSelect) {
+                    event.preventDefault();
+                    onNodeSelect(d.id);
+                }
+            })
             .on("mouseover", function (event: MouseEvent, d: GraphNode) {
                 if (!tooltipRef.current || !containerRef.current) return;
                 const st = nodeStates[d.id] || "idle";

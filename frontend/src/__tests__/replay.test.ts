@@ -21,3 +21,11 @@ describe("upperBound", () => {
     expect(upperBound([], 3)).toBe(0);
   });
 });
+
+describe("seekTime support", () => {
+  it("upperBound gives the number of events a time position shows", () => {
+    const events = [1, 2, 2, 7].map(ev);
+    expect(upperBound(events, 2)).toBe(3);
+    expect(upperBound(events, 6.9)).toBe(3);
+  });
+});

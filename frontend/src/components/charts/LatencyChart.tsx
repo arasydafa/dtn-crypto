@@ -65,7 +65,7 @@ export default function LatencyChart({ events }: Props) {
             padding: 10,
             displayColors: false,
             callbacks: {
-              title: (items) => `Bundle #${items[0].label}`,
+              title: (items) => `Delivered at t=${items[0].label}s`,
               label: (item) => `Latency: ${(item.parsed.y ?? 0).toFixed(2)}s`,
             },
           },
@@ -73,7 +73,7 @@ export default function LatencyChart({ events }: Props) {
         scales: {
           x: {
             display: true,
-            title: { display: true, text: "Bundle #", color: theme.tick, font: { size: 10 } },
+            title: { display: true, text: "Simulated time of delivery (s)", color: theme.tick, font: { size: 10 } },
             ticks: { color: theme.tick, font: { size: 10 }, maxTicksLimit: 10 },
             grid: { color: theme.grid },
           },
@@ -99,6 +99,7 @@ export default function LatencyChart({ events }: Props) {
     const deliveries = events.filter(
       (e) => e.type === "BUNDLE_DELIVER" && (e.latency != null || e.event_data?.latency != null),
     );
+    const times = deliveries.map((e) => Math.round(e.time));
     const newLatencies = deliveries.map(
       (e) => (e.latency ?? e.event_data?.latency) as number,
     );
@@ -106,7 +107,7 @@ export default function LatencyChart({ events }: Props) {
     if (newLatencies.length === latenciesRef.current.length) return;
 
     latenciesRef.current = newLatencies;
-    const labels = newLatencies.map((_, i) => String(i + 1));
+    const labels = times.map(String);
     const sliceStart = Math.max(0, newLatencies.length - 50);
     chart.data.labels = labels.slice(sliceStart);
     chart.data.datasets[0].data = newLatencies.slice(sliceStart);

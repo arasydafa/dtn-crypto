@@ -281,7 +281,7 @@ export default function App() {
               onClearHistory={runs.clear}
             />
             {sim.status === "done" && sim.events.length > 0 && (
-              <ReplayBar replay={replay} total={sim.events.length} />
+              <ReplayBar replay={replay} />
             )}
             {sim.selectedTarget?.type === "node" && sim.nodeDetails[sim.selectedTarget.id] && (
               <NodeInspector
@@ -325,10 +325,12 @@ export default function App() {
             <Suspense fallback={null}>
               <MetricsPanel
                 metrics={sim.metrics}
-                events={sim.events}
+                events={replay.index === null ? sim.events : replay.graphEvents}
                 open={sim.bottomPanelOpen}
                 appLogs={sim.appLogs}
                 onClearAppLogs={sim.clearAppLogs}
+                replaying={replay.index !== null}
+                onSelectBundle={sim.selectBundle}
               />
             </Suspense>
           </div>

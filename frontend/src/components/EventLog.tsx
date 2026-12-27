@@ -3,10 +3,13 @@ import type { ReactElement } from "react";
 import type { SimulationEvent } from "../types";
 import { Button, Badge, LogViewer } from "@omega-os/ui";
 import type { LogLevel } from "@omega-os/ui";
+import { bundleIdAt } from "./eventLogHelpers";
 import { List, Link, Unlink, Package, Send, Check, Clock, Trash2, ShieldAlert } from "lucide-react";
 
 interface Props {
   events: SimulationEvent[];
+  /** Called with a bundle id when a log row mentioning exactly one bundle is clicked. */
+  onSelectBundle?: (id: string) => void;
 }
 
 const typeMeta: Record<string, { label: string; level: LogLevel; icon: ReactElement }> = {
@@ -58,7 +61,7 @@ function getEventDetail(evt: SimulationEvent): string {
     }
 }
 
-export default function EventLog({ events }: Props) {
+export default function EventLog({ events, onSelectBundle }: Props) {
     const [activeFilter, setActiveFilter] = useState<string>("ALL");
 
     const eventTypes = useMemo(() => {
@@ -109,6 +112,14 @@ export default function EventLog({ events }: Props) {
                     );
                 })}
             </div>
+            <div
+                title={onSelectBundle ? "Click an event to open its bundle" : undefined}
+                onClick={(e) => {
+                    if (!onSelectBundle) return;
+                    const id = bundleIdAt(e.target as HTMLElement, e.currentTarget);
+                    if (id) onSelectBundle(id);
+                }}
+            >
             <LogViewer
                 lines={filtered.map((evt, i) => ({
                     id: `${evt.time}-${evt.bundle_id}-${i}`,
@@ -117,6 +128,7 @@ export default function EventLog({ events }: Props) {
                     time: `t=${evt.time.toFixed(1)}s`,
                 }))}
             />
+            </div>
         </div>
     );
 }
