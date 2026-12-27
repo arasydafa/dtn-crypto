@@ -75,4 +75,4 @@ Binary spray mode: source starts with `L` copies. When forwarding, it gives `flo
 
 ## CGR (contact-plan routing)
 
-When the contacts are known in advance (a `--contact-plan` or a trace), `--router cgr` forwards each bundle along the earliest-arrival route computed from the plan, instead of flooding or guessing. It is a small relative of Contact Graph Routing and ignores capacity and queues. Details and limits: [Orbital Plans and CGR](orbital-plans.md).
+When the contacts are known in advance (a `--contact-plan` or a trace), `--router cgr` forwards each bundle along the earliest-arrival route computed from the plan, instead of flooding or guessing. It is a small relative of Contact Graph Routing: it accounts for transmission time, contact capacity and the queue ahead on each contact, but keeps no route lists and applies no anti-loop rules. Details and limits: [Orbital Plans and CGR](orbital-plans.md).

@@ -442,7 +442,9 @@ class SimulationEngine:
 
         if isinstance(self.router, CGRRouter):
             self.router.set_contact_plan(
-                contacts, float(self._params.get("propagation_delay_s", 0.0))
+                contacts,
+                float(self._params.get("propagation_delay_s", 0.0)),
+                float(self._params.get("link_bandwidth_bps", 100_000)),
             )
 
         for cid, contact in enumerate(contacts):
