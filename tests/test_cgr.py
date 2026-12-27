@@ -110,6 +110,7 @@ def test_a_busy_contact_pushes_later_bundles_to_a_later_contact() -> None:
     first = r.route("node-0", "node-1", 0, size_bytes=60_000)
     assert first is not None and first[2][0] == 0
     r._reserved[first[2]] = 60_000  # what _push does on committing the bundle
+    r._cache.clear()
     second = r.route("node-0", "node-1", 0, size_bytes=60_000)
     assert second is not None and second[2][0] == 1  # 60 s + 60 s would overrun the first window
     assert second[1] > 200
@@ -129,8 +130,10 @@ def test_failed_transfers_release_their_reservation() -> None:
     r.on_transfer_result(a, b, transfers[0][2], False)
     assert r._reserved[(0, "node-0")] == 0
     transfers = r.on_contact(a, b, 2.0)
+    assert r.on_contact(a, b, 2.0) == []  # already handed over: not offered twice
     r.on_transfer_result(a, b, transfers[0][2], True)
     assert r._reserved[(0, "node-0")] == 4000  # kept: the bytes were sent
+    assert not a.has_bundle("x")  # custody moved on: the holder drops its copy
 
 
 def test_urgent_bundles_go_first_when_the_contact_cannot_carry_everything() -> None:
@@ -153,3 +156,43 @@ def test_urgent_bundles_go_first_when_the_contact_cannot_carry_everything() -> N
     a.add_bundle(urgent)
     sent = [t[2].bundle_id for t in r.on_contact(a, b, 0.0)]
     assert sent == ["urgent"]
+
+
+def test_the_cache_never_changes_the_answer() -> None:
+    import random
+
+    rng = random.Random(7)
+    nodes = [f"node-{i}" for i in range(6)]
+    for trial in range(40):
+        contacts = []
+        for _ in range(30):
+            a, b = rng.sample(nodes, 2)
+            start = rng.uniform(0, 500)
+            contacts.append(
+                ContactEvent(
+                    time=start,
+                    node_a=a,
+                    node_b=b,
+                    duration=rng.uniform(5, 60),
+                    bandwidth_bps=rng.choice([8000, 16000]),
+                    delay_s=rng.choice([0.0, 1.0, 20.0]),
+                )
+            )
+        cached, fresh = CGRRouter(), CGRRouter()
+        cached.set_contact_plan(contacts)
+        fresh.set_contact_plan(contacts)
+        now = 0.0
+        for _ in range(40):
+            now += rng.uniform(0, 12)
+            here, dest = rng.sample(nodes, 2)
+            size = rng.choice([0, 500, 4000])
+            deadline = now + rng.choice([200.0, 3600.0])
+            got = cached.route(here, dest, now, deadline, size)
+            fresh._cache.clear()
+            fresh._by_link.clear()
+            assert got == fresh.route(here, dest, now, deadline, size), (trial, here, dest, now)
+            if got is not None and rng.random() < 0.5:  # commit it, as _push would
+                for r in (cached, fresh):
+                    r._reserved[got[2]] = r._reserved.get(got[2], 0) + size
+                    for stale in r._by_link.pop(got[2], ()):
+                        r._cache.pop(stale, None)
