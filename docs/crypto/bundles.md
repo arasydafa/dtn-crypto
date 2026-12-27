@@ -109,8 +109,9 @@ What changes, and what it costs:
 - **Smaller on the wire**: no RSA-wrapped key, no outer nonce and tag.
 
 ```python
-bundle = builder.create_group_bundle(b"ward alert", "node-0", "medics",
-                                     Policy("role:medic"), source_private_key)
+bundle = builder.create_group_bundle(
+    b"ward alert", "node-0", "medics", Policy("role:medic"), source_private_key
+)
 plaintext = bundle.decrypt_payload(None, medic_key, pp, service, source_public_key=src_pub)
 ```
 
