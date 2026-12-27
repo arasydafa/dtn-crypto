@@ -213,6 +213,30 @@ class CryptoLayer:
         """Bytes an encrypted bundle occupies on a link (see ``SecureBundle.wire_size``)."""
         return self._secure_bundle(bundle).wire_size()
 
+    def verify_source_signature(self, bundle: SimBundle, source_node: Node | None) -> bool:
+        """Check a bundle's source signature (what a relay can check without any secret key).
+
+        A relay cannot read the bundle, but the signature covers the header and the
+        ciphertext, so it can tell an unmodified bundle from a modified or forged one.
+
+        Args:
+            bundle: The bundle as received.
+            source_node: The claimed source, whose public key verifies the signature;
+                ``None`` (unknown source) never verifies.
+
+        Returns:
+            True only if the bundle is signed and the signature is valid.
+        """
+        if bundle.encrypted_payload is None:
+            return True  # nothing is protected, nothing to verify
+        if source_node is None or source_node.rsa_public_key is None or not bundle.signature:
+            return False
+        try:
+            return self._secure_bundle(bundle).verify_signature(source_node.rsa_public_key)
+        except Exception:
+            logger.debug("Signature check of bundle %s failed unexpectedly", bundle.bundle_id)
+            return False
+
     def decrypt_bundle(
         self,
         bundle: SimBundle,

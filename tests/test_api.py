@@ -551,3 +551,13 @@ class TestContactPlan:
     def test_other_routers_accept_a_plan(self) -> None:
         resp = client.post("/simulate", json={**_BASE, "contact_plan": _PLAN})
         assert resp.status_code == 200
+
+
+def test_relay_verify_is_accepted_and_reported() -> None:
+    resp = client.post(
+        "/simulate",
+        json={**_BASE, "attack": "tamper", "attacker_fraction": 0.4, "relay_verify": True},
+    )
+    assert resp.status_code == 200, resp.text
+    attacks = resp.json()["metrics"]["attacks"]
+    assert attacks.get("relay_false_positive", 0) == 0

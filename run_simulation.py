@@ -175,6 +175,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Fraction of nodes compromised when --attack is set (default: 0.2)",
     )
     parser.add_argument(
+        "--relay-verify",
+        action="store_true",
+        help=(
+            "Every honest node checks the source signature when it receives a copy and refuses "
+            "modified or forged ones (default: only the destination checks)"
+        ),
+    )
+    parser.add_argument(
         "--contact-plan",
         type=str,
         default=None,
@@ -370,6 +378,7 @@ def run_single(args: argparse.Namespace) -> SimulationMetrics:
         cpabe_backend=args.cpabe_backend,
         attack=args.attack,
         attacker_fraction=args.attacker_fraction,
+        relay_verify=args.relay_verify,
     )
 
     return engine.run()
@@ -410,6 +419,7 @@ def run_comparison(args: argparse.Namespace) -> list[SimulationMetrics]:
             cpabe_backend=args.cpabe_backend,
             attack=args.attack,
             attacker_fraction=args.attacker_fraction,
+            relay_verify=args.relay_verify,
             rsa_key_pool=key_pool,
         )
 
@@ -457,6 +467,7 @@ def run_batch_mode(args: argparse.Namespace) -> None:
         attacker_fraction=args.attacker_fraction,
         router_params=router_options(args),
         workers=args.workers,
+        relay_verify=args.relay_verify,
     )
     print(file=sys.stderr)
     print(format_batch_table(summarize_batch(results), len(seeds)))

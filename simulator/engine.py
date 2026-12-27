@@ -120,6 +120,9 @@ class SimulationEngine:
         live_udp: If True, also send live UDP packets on localhost.
         rsa_key_pool: RSA key pairs shared between runs (used by batches to avoid
             regenerating keys); see ``CryptoLayer``.
+        relay_verify: If True, every honest node checks the source signature of a copy
+            when it receives it and refuses copies that fail (modified or forged ones),
+            instead of leaving that to the destination. Off by default.
     """
 
     def __init__(
@@ -143,6 +146,7 @@ class SimulationEngine:
         attack: str | None = None,
         attacker_fraction: float = 0.2,
         rsa_key_pool: list[tuple[Any, Any]] | None = None,
+        relay_verify: bool = False,
     ) -> None:
         """Initialize the simulation engine.
 
@@ -174,6 +178,7 @@ class SimulationEngine:
         """
         self.router = router
         self._rsa_key_pool = rsa_key_pool
+        self._relay_verify = relay_verify
         self.seed = seed
         self.output_path = output_path
         self._rng = random.Random(seed)
@@ -602,6 +607,18 @@ class SimulationEngine:
             if first:
                 self._metrics.attack_stats["tampered_bundles"] += 1
 
+        # Optional hop-by-hop check of the source signature (honest receivers only).
+        if (
+            self._relay_verify
+            and self._crypto is not None
+            and bundle.encrypted_payload is not None
+            and to_id not in self._attackers
+            and not self._crypto.verify_source_signature(bundle, self.nodes.get(bundle.source))
+        ):
+            self._reject_at_relay(bundle, from_id, to_id)
+            self.router.on_transfer_result(sender, receiver, bundle, False)
+            return
+
         # The receiver may have obtained the bundle elsewhere or filled up
         # while this copy was in flight, and the TTL may have run out.
         accepted = (
@@ -676,6 +693,42 @@ class SimulationEngine:
         if to_id == bundle.destination:
             self._handle_delivery(bundle, receiver, from_id)
         self._forward_during_contacts(receiver)
+
+    def _reject_at_relay(self, bundle: SimBundle, from_id: str, to_id: str) -> None:
+        """Refuse a copy whose signature does not verify, and count it against ground truth."""
+        stats = self._metrics.attack_stats
+        stats["relay_rejected"] += 1
+        if bundle.bundle_id in self._attack_bundles:
+            if ("forged_relay", bundle.bundle_id) not in self._detected:
+                self._detected.add(("forged_relay", bundle.bundle_id))
+                stats["forged_stopped_at_relay"] += 1
+        elif bundle.tampered_by:
+            key = (f"relay:{bundle.bundle_id}", bundle.tampered_by)
+            if key not in self._detected:
+                self._detected.add(key)
+                stats["tamper_stopped_at_relay"] += 1
+        else:
+            stats["relay_false_positive"] += 1
+        self.nodes[to_id].refuses.add((bundle.bundle_id, from_id))
+        data = {"reason": "authentication_fail"}
+        self._metrics.log_event(
+            "RELAY_REJECT",
+            self.current_time,
+            node_from=from_id,
+            node_to=to_id,
+            bundle_id=bundle.bundle_id,
+            event_data=data,
+        )
+        self._emit_event(
+            {
+                "type": "RELAY_REJECT",
+                "time": round(self.current_time, 3),
+                "node_from": from_id,
+                "node_to": to_id,
+                "bundle_id": bundle.bundle_id,
+                "event_data": data,
+            }
+        )
 
     def _handle_contact_end(self, event: SimEvent) -> None:
         """Handle a CONTACT_END event."""
